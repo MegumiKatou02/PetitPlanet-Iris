@@ -155,10 +155,11 @@ Get-FileHash -Algorithm SHA256 .\GMStart.exe
 
 ### Provenance
 - Source commit: ``$sourceCommit`` (https://github.com/MegumiKatou02/PetitPlanet-Iris)
-- Build provenance attestation (GitHub Actions):
+- Ban build nay duoc tao tu source cong khai; attestation build provenance chi co neu release duoc tao boi GitHub Actions workflow ``Release (manual)``. Neu release tao local thi chi co checksum de doi chieu:
 ``````powershell
 gh attestation verify GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
 ``````
+(chay lenh tren chi co ket qua khi release co attestation)
 
 ### Notes
 - Yeu cau Windows 10/11 x64.
@@ -175,9 +176,13 @@ if($Publish) {
     if(!$gh){ throw 'GitHub CLI (gh) not found. Install it or upload the zip manually in GitHub Releases.' }
     $tag="v$Version"
     $existing=& gh release view $tag 2>$null
-    if($LASTEXITCODE -eq 0){ throw "Release $tag already exists. Bump -Version." }
-    & gh release create $tag $zip $sumsFile --title "PetitPlanet Iris $tag" --notes-file $notesFile
-    if($LASTEXITCODE -ne 0){ throw 'gh release create failed' }
+    if($LASTEXITCODE -eq 0) {
+        & gh release upload $tag $zip $sumsFile --clobber
+        if($LASTEXITCODE -eq 0){ & gh release edit $tag --notes-file $notesFile }
+    } else {
+        & gh release create $tag $zip $sumsFile --title "PetitPlanet Iris $tag" --notes-file $notesFile
+    }
+    if($LASTEXITCODE -ne 0){ throw 'gh release failed' }
     Write-Host "Published release $tag"
 } else {
     Write-Host "Not published. Review $zip and $notesFile, then run: .\package.ps1 -Version $Version -SkipBuild -Publish"

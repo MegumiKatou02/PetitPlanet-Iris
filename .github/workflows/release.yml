@@ -1,8 +1,6 @@
-name: Release
+name: Release (manual)
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       version:
@@ -25,11 +23,8 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '^v(.+)$') {
-            $v = $Matches[1]
-          } else {
-            $v = '${{ github.event.inputs.version }}'
-          }
+          $v = '${{ github.event.inputs.version }}'
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be x.y.z (got '$v')" }
           "version=$v" >> $env:GITHUB_OUTPUT
           "tag=v$v" >> $env:GITHUB_OUTPUT
 

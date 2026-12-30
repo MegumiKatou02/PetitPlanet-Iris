@@ -14,7 +14,7 @@ Compare the output with the checksum file (case-insensitive).
 
 ## 2. Build provenance attestation
 
-Release artifacts built on GitHub Actions carry a GitHub build provenance attestation signed via OIDC, proving the file was produced by this repository's workflow from a specific commit and not modified afterwards.
+Releases built by the GitHub Actions workflow (`Release (manual)`, triggered via `workflow_dispatch`) carry a GitHub build provenance attestation signed via OIDC, proving the file was produced by this repository's workflow from a specific commit and not modified afterwards. Releases built locally only have checksums, not an attestation.
 
 ```powershell
 gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris

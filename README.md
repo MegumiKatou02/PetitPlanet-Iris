@@ -22,10 +22,11 @@ Chỉ tải `GMStart.exe` từ mục **Releases** của repository này (bản z
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\GMStart.exe
+# Nếu release được build bởi GitHub Actions (có attestation):
 gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
 ```
 
-Tool inject DLL nên một số trình diệt virus có thể báo nhầm (false positive); source mở, build tự động trên GitHub Actions và có attestation để đối chiếu. Xem [SECURITY.md](SECURITY.md).
+Tool inject DLL nên một số trình diệt virus có thể báo nhầm (false positive); source mở, build tự động trên GitHub Actions và có attestation để đối chiếu (release build local chỉ có checksum). Xem [SECURITY.md](SECURITY.md).
 
 ### Mở menu
 
@@ -51,10 +52,11 @@ Download `GMStart.exe` only from this repository's **Releases** page (the zip co
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\GMStart.exe
+# If the release was built by GitHub Actions (has an attestation):
 gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
 ```
 
-Because the tool injects a DLL, some antivirus engines may report false positives. The source is public, built on GitHub Actions, and the build provenance attestation lets you verify the binary. See [SECURITY.md](SECURITY.md).
+Because the tool injects a DLL, some antivirus engines may report false positives. The source is public and built on GitHub Actions with a provenance attestation (locally built releases only have checksums). See [SECURITY.md](SECURITY.md).
 
 ### Open the menu
 
