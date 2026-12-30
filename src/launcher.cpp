@@ -12,7 +12,16 @@
 #include <utility>
 #include <vector>
 #pragma comment(lib,"comdlg32.lib")
+#pragma comment(lib,"advapi32.lib")
 constexpr WORD EmbeddedDllResource=101;
+bool IsElevated() {
+    HANDLE token{};
+    if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token)) return false;
+    TOKEN_ELEVATION elevation{}; DWORD size=sizeof(elevation);
+    bool elevated=GetTokenInformation(token,TokenElevation,&elevation,size,&size)&&elevation.TokenIsElevated!=0;
+    CloseHandle(token);
+    return elevated;
+}
 
 uintptr_t RemoteModule(DWORD pid,const wchar_t* name) {
     HANDLE s=CreateToolhelp32Snapshot(TH32CS_SNAPMODULE|TH32CS_SNAPMODULE32,pid);
@@ -182,6 +191,15 @@ std::filesystem::path ResolveDll(const std::filesystem::path& ownDir) {
     return ExtractEmbeddedDll(extracted)?extracted:std::filesystem::path{};
 }
 int wmain(int argc,wchar_t** argv) {
+    if(!IsElevated()) {
+        MessageBoxW(nullptr,
+            L"GMStart.exe cần chạy với quyền Administrator để inject vào game.\n\n"
+            L"Administrator privileges are required.\n\n"
+            L"Chuột phải GMStart.exe → \"Run as administrator\".\n"
+            L"Right-click GMStart.exe → \"Run as administrator\".",
+            L"PetitPlanet Iris",MB_OK|MB_ICONWARNING|MB_SETFOREGROUND|MB_TOPMOST);
+        return 1;
+    }
     wchar_t own[32768]{}; GetModuleFileNameW(nullptr,own,32768);
     auto ownDir=std::filesystem::path(own).parent_path();
     std::filesystem::path game;
