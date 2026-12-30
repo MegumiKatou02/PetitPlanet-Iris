@@ -3,6 +3,8 @@
 #include "fps_unlocker.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
 #include <stdexcept>
 #include <unordered_map>
@@ -325,6 +327,7 @@ void Cursor(bool show) {
 #include "collect_runtime.inl"
 #include "uid_display_runtime.inl"
 #include "outfit_runtime.inl"
+#include "luca_runtime.inl"
 #include "misc_runtime.inl"
 #include "loadlimit_runtime.inl"
 #include "auto_drop_runtime.inl"
@@ -363,6 +366,23 @@ void TickImpl() {
             (void)code;
             Log("[OUTFIT] Name lookup native access fault");
         }
+        if(unsigned code=GuardLucaCatalog(s.heartbeat)) {
+            (void)code;
+            lucaApi.faulted=true;
+            lucaBuild.failed=true;
+            lucaBuild.requested=false;
+            luca.SetCatalog(false,false,false,0,0,"Luca catalog native fault",s.heartbeat);
+            Log("[LUCA] Catalog native access fault; list disabled");
+        }
+        if(unsigned code=GuardLucaNameLookup()) {
+            (void)code;
+            Log("[LUCA] Name lookup native access fault");
+        }
+        if(unsigned code=GuardTrackLuca()) {
+            (void)code;
+            PublishLucaApplyFault();
+            Log("[LUCA] Apply tracking native access fault; apply disabled");
+        }
         // ESP uses a faster heartbeat. Keep other managed polling at 50 ms.
         if(s.heartbeat>=nextAuxiliarySample||!commands.empty()) {
             nextAuxiliarySample=s.heartbeat+50;
@@ -370,6 +390,12 @@ void TickImpl() {
             UpdateFishing();
             UpdateCollect();
             UpdateLoadLimit();
+            if(luca.TakeProbeRequest()) {
+                if(unsigned code=GuardLucaProbe()) {
+                    luca.SetProbe(false,false,true,0,0,{},"Probe native fault");
+                    Log("[LUCA] Probe native access fault: 0x%08X",code);
+                }
+            }
         }
         UpdateEsp(s);
         if(s.heartbeat<nextSample&&commands.empty()) { state.Write(s); return; }
@@ -448,6 +474,16 @@ void TickImpl() {
                 if(code) OutfitFault();
                 continue;
             }
+            if(c.action==Action::ApplyLuca) {
+                unsigned code=GuardApplyLuca(c.lucaId);
+                if(code) Log("[LUCA] Apply native fault: 0x%08X",code);
+                continue;
+            }
+            if(c.action==Action::RestoreLuca) {
+                unsigned code=GuardRestoreLuca();
+                if(code) Log("[LUCA] Restore native fault: 0x%08X",code);
+                continue;
+            }
             if(c.action==Action::ReturnPosition&&!s.hasSaved) { s.status="No saved position in this session"; continue; }
             Vec3 target=c.action==Action::ReturnPosition?s.saved:c.position;
             if(!ValidPosition(target)) { s.status="Invalid coordinates"; continue; }
@@ -485,6 +521,6 @@ void RuntimeTick() {
     HWND w=gameWindow.load(); if(!w||GetWindowThreadProcessId(w,nullptr)!=GetCurrentThreadId()) return;
     ThreadScope scope(InRuntime); if(!scope.entered) return;
     unsigned code=GuardedTick();
-    if(code) { miscApi.localGuid=0; miscApi.heartbeat=0; failed=true; fpsUnlockActive=false; auto s=state.Read(); s.fpsUnlocked=false; s.runtimeReady=s.playerReady=false; s.error="Native runtime fault; actions disabled. See GMTool.log."; state.Write(s); auto overlay=esp.Read(); overlay.points.clear(); overlay.updated=0; esp.Write(overlay); Log("Runtime native fault: 0x%08X",code); outfitApi.ready=false; OutfitPublishRuntime(); }
+    if(code) { miscApi.localGuid=0; miscApi.heartbeat=0; failed=true; fpsUnlockActive=false; auto s=state.Read(); s.fpsUnlocked=false; s.runtimeReady=s.playerReady=false; s.error="Native runtime fault; actions disabled. See GMTool.log."; state.Write(s); auto overlay=esp.Read(); overlay.points.clear(); overlay.updated=0; esp.Write(overlay); Log("Runtime native fault: 0x%08X",code); outfitApi.ready=false; OutfitPublishRuntime(); lucaApi.faulted=true; luca.SetCatalog(false,false,false,0,0,"Luca runtime native fault",GetTickCount64()); luca.MarkApplyFaulted("Luca runtime native fault",GetTickCount64()); }
 }
 }

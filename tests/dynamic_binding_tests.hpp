@@ -13,7 +13,7 @@ inline void TestDynamicBindings() {
         return std::vector<unsigned char>((std::istreambuf_iterator<char>(file)),{});
     };
     auto body=fixture("RuntimeInvokeBody"); size_t offset{};
-    require(MethodPointerOffset(body.data(),body.size(),offset)&&offset==24,"actual runtime invoker reveals native pointer offset distinct from invoker pointer");
+    require(MethodPointerOffset(body.data(),body.size(),offset)&&offset==8,"actual runtime invoker reveals native pointer offset distinct from invoker pointer");
     std::vector<Instruction> decoded;
     require(Decode(body.data(),body.size(),decoded),"runtime body decoded at instruction boundaries");
     auto shifted=body;
@@ -23,7 +23,7 @@ inline void TestDynamicBindings() {
     require(!MethodPointerOffset(shifted.data(),shifted.size(),offset),"conflicting native pointer loads reject unsupported ABI");
     require(!MethodPointerOffset(body.data(),160,offset),"truncated invocation flow cannot validate MethodInfo layout");
     auto node=fixture("AutoNode");
-    constexpr uintptr_t nodeRva=0xc56de90,getterRva=0xa1d3d30,outputRva=0xed0f490;
+    constexpr uintptr_t nodeRva=0xc56df10,getterRva=0xa1d3de0,outputRva=0xed0f2e0;
     for(uintptr_t base:{uintptr_t(0x180000000),uintptr_t(0x7ffa00000000)})
         require(BoolOutputTarget(node.data(),node.size(),base+nodeRva,base+getterRva,40)==base+outputRva,
             "output helper follows actual relative call chain across image relocations");

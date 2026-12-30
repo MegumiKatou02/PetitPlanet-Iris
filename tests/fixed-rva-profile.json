@@ -1,227 +1,227 @@
 {
-  "sha256": "bc5d46f0529ee7047328dcdb46a279bfe8342990a185554d011ef3c2a8120487",
-  "timestamp": "0x6af5ed26",
+  "sha256": "8272ddf8e87c6cf6f50844d663fdee031b8585282783265f393074e1ec684509",
+  "timestamp": "0x6af60828",
   "imageSize": "0x158a3000",
-  "dumpDate": "2026-12-12 19:28:10",
+  "dumpDate": "2026-12-30 00:00:00",
   "methodTableRva": "0x285b400",
   "firstToken": "0x6000001",
   "lastToken": "0x603721a",
   "methodSlots": 225818,
   "availableMethods": 219270,
   "verifiedHistoricalFunctions": 38,
-  "boolOutputRva": "0x0ed0f490",
+  "boolOutputRva": "0x0ed0f2e0",
   "apis": [
     {
       "name": "il2cpp_assembly_get_image",
-      "rva": "0xe13dc0"
+      "rva": "0xe0f4d0"
     },
     {
       "name": "il2cpp_class_from_name",
-      "rva": "0xe36850"
+      "rva": "0xe365b0"
     },
     {
       "name": "il2cpp_class_get_fields",
-      "rva": "0xe629b0"
+      "rva": "0xe625c0"
     },
     {
       "name": "il2cpp_class_get_nested_types",
-      "rva": "0x6c080"
+      "rva": "0x6cb40"
     },
     {
       "name": "il2cpp_class_get_interfaces",
-      "rva": "0xe13e80"
+      "rva": "0xe0f5a0"
     },
     {
       "name": "il2cpp_class_get_properties",
-      "rva": "0xe13e90"
+      "rva": "0xe0f5b0"
     },
     {
       "name": "il2cpp_class_get_field_from_name",
-      "rva": "0x29cc0"
+      "rva": "0x2a3a0"
     },
     {
       "name": "il2cpp_class_get_methods",
-      "rva": "0xee9860"
+      "rva": "0xee98f0"
     },
     {
       "name": "il2cpp_class_get_method_from_name",
-      "rva": "0xe13eb0"
+      "rva": "0xe0f5d0"
     },
     {
       "name": "il2cpp_class_get_name",
-      "rva": "0xe5a8a0"
+      "rva": "0xe5a1f0"
     },
     {
       "name": "il2cpp_class_get_namespace",
-      "rva": "0x6c0f0"
+      "rva": "0x6cbb0"
     },
     {
       "name": "il2cpp_class_get_parent",
-      "rva": "0xe8ddc0"
+      "rva": "0xe8df50"
     },
     {
       "name": "il2cpp_class_instance_size",
-      "rva": "0x5d3e50"
+      "rva": "0xe0f650"
     },
     {
       "name": "il2cpp_class_num_fields",
-      "rva": "0xe13f30"
+      "rva": "0xe0f660"
     },
     {
       "name": "il2cpp_class_is_valuetype",
-      "rva": "0xe8dde0"
+      "rva": "0xe8df70"
     },
     {
       "name": "il2cpp_class_value_size",
-      "rva": "0xe13f40"
+      "rva": "0xe0f670"
     },
     {
       "name": "il2cpp_class_get_flags",
-      "rva": "0x61b5e0"
+      "rva": "0x63a970"
     },
     {
       "name": "il2cpp_class_is_interface",
-      "rva": "0xe8de00"
+      "rva": "0xe8df90"
     },
     {
       "name": "il2cpp_class_get_type",
-      "rva": "0xe8de20"
+      "rva": "0xe8dfb0"
     },
     {
       "name": "il2cpp_class_get_type_token",
-      "rva": "0xe13f60"
+      "rva": "0xe0f690"
     },
     {
       "name": "il2cpp_domain_get",
-      "rva": "0x25da0"
+      "rva": "0x26900"
     },
     {
       "name": "il2cpp_domain_get_assemblies",
-      "rva": "0xe14060"
+      "rva": "0xe0f790"
     },
     {
       "name": "il2cpp_field_get_flags",
-      "rva": "0xe56500"
+      "rva": "0xe55e70"
     },
     {
       "name": "il2cpp_field_get_name",
-      "rva": "0xe8caa0"
+      "rva": "0xe8c9b0"
     },
     {
       "name": "il2cpp_field_get_offset",
-      "rva": "0xe8de50"
+      "rva": "0xe8dfe0"
     },
     {
       "name": "il2cpp_field_get_type",
-      "rva": "0xe8de60"
+      "rva": "0xe8dff0"
     },
     {
       "name": "il2cpp_field_static_get_value",
-      "rva": "0xe143a0"
+      "rva": "0xe0fad0"
     },
     {
       "name": "il2cpp_object_get_class",
-      "rva": "0xe639e0"
+      "rva": "0xe635f0"
     },
     {
       "name": "il2cpp_object_unbox",
-      "rva": "0xd3bf60"
+      "rva": "0xd3d020"
     },
     {
       "name": "il2cpp_runtime_invoke",
-      "rva": "0xe29e70"
+      "rva": "0xe29dd0"
     },
     {
       "name": "il2cpp_string_length",
-      "rva": "0xe8df10"
+      "rva": "0xe8e0a0"
     },
     {
       "name": "il2cpp_string_chars",
-      "rva": "0xe8df20"
+      "rva": "0xe8e0b0"
     },
     {
       "name": "il2cpp_string_new_utf16",
-      "rva": "0x1c400"
+      "rva": "0x1d0c0"
     },
     {
       "name": "il2cpp_thread_current",
-      "rva": "0xe148f0"
+      "rva": "0xe10010"
     },
     {
       "name": "il2cpp_method_get_return_type",
-      "rva": "0x6c1b0"
+      "rva": "0x6cc80"
     },
     {
       "name": "il2cpp_method_get_name",
-      "rva": "0x6c1f0"
+      "rva": "0x6ccc0"
     },
     {
       "name": "il2cpp_method_is_generic",
-      "rva": "0xee9870"
+      "rva": "0xee9900"
     },
     {
       "name": "il2cpp_method_is_inflated",
-      "rva": "0xee9880"
+      "rva": "0xee9910"
     },
     {
       "name": "il2cpp_method_get_param_count",
-      "rva": "0xe8deb0"
+      "rva": "0xe8e040"
     },
     {
       "name": "il2cpp_method_get_param",
-      "rva": "0xe14670"
+      "rva": "0xe0fda0"
     },
     {
       "name": "il2cpp_method_get_flags",
-      "rva": "0xe146e0"
+      "rva": "0xe0fe00"
     },
     {
       "name": "il2cpp_method_get_token",
-      "rva": "0xe146f0"
+      "rva": "0xe0fe10"
     },
     {
       "name": "il2cpp_method_get_param_name",
-      "rva": "0xe14730"
+      "rva": "0xe0fe50"
     },
     {
       "name": "il2cpp_property_get_flags",
-      "rva": "0xe14750"
+      "rva": "0xe0fe70"
     },
     {
       "name": "il2cpp_property_get_get_method",
-      "rva": "0xe14760"
+      "rva": "0xe0fe80"
     },
     {
       "name": "il2cpp_property_get_set_method",
-      "rva": "0xe14770"
+      "rva": "0xe0fe90"
     },
     {
       "name": "il2cpp_property_get_name",
-      "rva": "0xe14780"
+      "rva": "0xe0fea0"
     },
     {
       "name": "il2cpp_thread_attach",
-      "rva": "0x3ec70"
+      "rva": "0x40250"
     },
     {
       "name": "il2cpp_thread_detach",
-      "rva": "0x3bdd0"
+      "rva": "0x3d3b0"
     },
     {
       "name": "il2cpp_type_get_name",
-      "rva": "0xe14af0"
+      "rva": "0xe10210"
     },
     {
       "name": "il2cpp_image_get_name",
-      "rva": "0xe14f00"
+      "rva": "0xe10620"
     },
     {
       "name": "il2cpp_image_get_class_count",
-      "rva": "0xe14fd0"
+      "rva": "0xe106f0"
     },
     {
       "name": "il2cpp_image_get_class",
-      "rva": "0xe8da90"
+      "rva": "0xe8d990"
     }
   ]
 }

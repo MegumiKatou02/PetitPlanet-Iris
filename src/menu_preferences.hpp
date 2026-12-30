@@ -33,6 +33,8 @@ struct MenuPreferences {
     UidDisplaySettings uid{};
     uint32_t outfitId{};
     std::string outfitManual{};
+    uint32_t lucaId{};
+    std::string lucaManual{};
     // Saved outfit sets: "id,id,id|hair|eyes" (max 4 slots).
     std::array<std::string,4> outfitPresets{};
     // Menu toggle hotkey: a Win32 virtual-key code (default VK_INSERT).
@@ -94,6 +96,7 @@ struct MenuPreferences {
         field("bite_delay", p.biteDelay, 0u, 500u);
         field("uid_enabled", p.uid.enabled, false, true);
         field("outfit_id", p.outfitId, 0u, 0xFFFFFFFFu);
+        field("luca_id", p.lucaId, 0u, 0xFFFFFFFFu);
     }
 };
 
@@ -119,6 +122,7 @@ inline bool ReadMenuPreferences(const std::filesystem::path& path, MenuPreferenc
         if (key == "uid_draft" && (value.empty() || ValidDisplayUid(value))) loaded.uidDraft = value;
         if (key == "uid_value" && ValidDisplayUid(value)) loaded.uid.digits = value;
         if (key == "outfit_manual" && OutfitIdText(value)) loaded.outfitManual = value;
+        if (key == "luca_manual" && LucaIdText(value)) loaded.lucaManual = value;
         if (key.rfind("outfit_preset", 0) == 0 && key.size() == 14) {
             const int slot = key[13] - '1';
             if (slot >= 0 && slot < 4 && OutfitPresetText(value)) loaded.outfitPresets[size_t(slot)] = value;
@@ -151,6 +155,7 @@ inline bool WriteMenuPreferences(const std::filesystem::path& path, const MenuPr
     });
     file << "uid_draft=" << preferences.uidDraft << "\nuid_value=" << preferences.uid.digits << '\n';
     file << "outfit_manual=" << preferences.outfitManual << '\n';
+    file << "luca_manual=" << preferences.lucaManual << '\n';
     for (size_t slot = 0; slot < preferences.outfitPresets.size(); ++slot)
         file << "outfit_preset" << (slot + 1) << '=' << preferences.outfitPresets[slot] << '\n';
     file.close();

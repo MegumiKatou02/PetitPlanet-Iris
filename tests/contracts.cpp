@@ -16,6 +16,7 @@ void require(bool ok,const char* name) { if(!ok) throw std::runtime_error(name);
 #include "fixed_rva_tests.hpp"
 #include "uid_display_tests.hpp"
 #include "outfit_tests.hpp"
+#include "luca_tests.hpp"
 #include "misc_tests.hpp"
 #include "hotkey_tests.hpp"
 #include "auto_drop_tests.hpp"
@@ -49,6 +50,7 @@ int main() {
         TestDynamicBindings();
         TestUidDisplay();
         TestOutfits();
+        TestLuca();
         TestMisc();
         TestAutomationHotkey();
         TestAutoDrop();
@@ -226,22 +228,22 @@ int main() {
         std::ifstream file("api-table-code.bin",std::ios::binary);
         std::vector<unsigned char> code((std::istreambuf_iterator<char>(file)),{});
         require(code.size()==table_api::Resolver::writer_size,"real build profile fixture loaded");
-        const size_t imageSize=0x158A3000,writer=0xEE8B90;
+        const size_t imageSize=0x158A3000,writer=0xEE8C20;
         auto image=static_cast<unsigned char*>(VirtualAlloc(nullptr,imageSize,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
         require(image!=nullptr,"profile fixture memory allocated");
         memcpy(image+writer,code.data(),code.size()); table_api::Resolver resolver;
-        require(resolver.initialize(image,imageSize,0x6AF5ED26,writer),"verified writer accepted");
-        require(resolver.slots[170]-reinterpret_cast<uintptr_t>(image)==0xE29E70,"runtime invoke slot verified");
-        require(resolver.slots[161]-reinterpret_cast<uintptr_t>(image)==0xD3BF60,"unbox slot verified");
-        require(resolver.slots[90]-reinterpret_cast<uintptr_t>(image)==0xE143A0,"collection static field reader slot matches disassembled build");
-        require(reinterpret_cast<uintptr_t>(resolver.find("il2cpp_string_new_utf16"))-reinterpret_cast<uintptr_t>(image)==0x1C400,
+        require(resolver.initialize(image,imageSize,0x6AF60828,writer),"verified writer accepted");
+        require(resolver.slots[170]-reinterpret_cast<uintptr_t>(image)==0xE29DD0,"runtime invoke slot verified");
+        require(resolver.slots[161]-reinterpret_cast<uintptr_t>(image)==0xD3D020,"unbox slot verified");
+        require(resolver.slots[90]-reinterpret_cast<uintptr_t>(image)==0xE0FAD0,"collection static field reader slot matches disassembled build");
+        require(reinterpret_cast<uintptr_t>(resolver.find("il2cpp_string_new_utf16"))-reinterpret_cast<uintptr_t>(image)==0x1D0C0,
             "UID UTF16 allocator resolves the verified anonymous API entry");
-        require(reinterpret_cast<uintptr_t>(resolver.find("il2cpp_string_length"))-reinterpret_cast<uintptr_t>(image)==0xE8DF10&&
-            reinterpret_cast<uintptr_t>(resolver.find("il2cpp_string_chars"))-reinterpret_cast<uintptr_t>(image)==0xE8DF20,
+        require(reinterpret_cast<uintptr_t>(resolver.find("il2cpp_string_length"))-reinterpret_cast<uintptr_t>(image)==0xE8E0A0&&
+            reinterpret_cast<uintptr_t>(resolver.find("il2cpp_string_chars"))-reinterpret_cast<uintptr_t>(image)==0xE8E0B0,
             "UID string readback resolves verified length and UTF16 chars APIs");
         TestFixedRvas(image,resolver);
         require(resolver.initialize(image,imageSize,0xDEADBEEF,writer),"no timestamp/size/hash gate: arbitrary header values still decode");
-        image[writer]^=1; require(!resolver.initialize(image,imageSize,0x6AF5ED26,writer),"structurally broken writer rejected");
+        image[writer]^=1; require(!resolver.initialize(image,imageSize,0x6AF60828,writer),"structurally broken writer rejected");
         VirtualFree(image,0,MEM_RELEASE);
         TestGraphicsResize();
         std::cout<<"ALL CONTRACT TESTS PASSED\n"; return 0;

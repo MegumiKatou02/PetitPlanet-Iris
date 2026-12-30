@@ -3,8 +3,8 @@
 #include "native_profile.hpp"
 void TestFixedRvas(unsigned char* image,const table_api::Resolver& decoded) {
     using namespace gm;
-    require(fixed_rva::BuildMatches(0x158a3000,0x6af5ed26),"fixed RVA profile accepts the verified PE build");
-    require(!fixed_rva::BuildMatches(0x158a3000,0xdeadbeef)&&!fixed_rva::BuildMatches(0x158a4000,0x6af5ed26),
+    require(fixed_rva::BuildMatches(0x158a3000,0x6af60828),"fixed RVA profile accepts the verified PE build");
+    require(!fixed_rva::BuildMatches(0x158a3000,0xdeadbeef)&&!fixed_rva::BuildMatches(0x158a4000,0x6af60828),
         "fixed RVA profile rejects changed version headers");
     fixed_rva::Resolver fixed;
     require(!fixed.find("il2cpp_runtime_invoke")&&!fixed.method(0x6019359)&&!fixed.boolOutput(),"fixed addresses unavailable until profile validation");

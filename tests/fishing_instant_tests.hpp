@@ -190,68 +190,68 @@ inline void TestInstantFishing() {
     fixture("FoodSlots",FoodSlots); fixture("FoodSlotGuid",FoodSlotGuid); fixture("FoodItem",FoodItem);
     auto foodEat=fixture("FoodEat",FoodEat),packetEat=fixture("FoodPacketEat",FoodPacketEat),foodCleanup=fixture("FoodSlotCleanup",FoodSlotCleanup);
     const unsigned char shakeReplyCode[]={0x8b,0x42,0x28,0x85,0xc0,0x74,0x72,0x3d,0xa9,0,0,0,0x74,0x6b};
-    require(!memcmp(shakeReply.data()+0x9B4A07C-ShakeReply.rva,shakeReplyCode,sizeof(shakeReplyCode)),
+    require(!memcmp(shakeReply.data()+0x9B4A12C-ShakeReply.rva,shakeReplyCode,sizeof(shakeReplyCode)),
         "native shake callback reads retcode at +28 and uses one failure tip except for codes 0 and 169");
     auto branch=[](const std::vector<unsigned char>& bytes,unsigned start,unsigned instruction,unsigned char opcode,unsigned target) {
         size_t offset=instruction-start; if(offset+5>bytes.size()||bytes[offset]!=opcode) return false;
         int32_t displacement{}; memcpy(&displacement,bytes.data()+offset+1,4);
         return int64_t(instruction)+5+displacement==target;
     };
-    require(branch(foodEat,FoodEat.rva,0x8ADF0E7,0xE9,FoodPacketEat.rva)&&
-        branch(packetEat,FoodPacketEat.rva,0x877AAA5,0xE9,0x9A1FA60),
+    require(branch(foodEat,FoodEat.rva,0x8ADF167,0xE9,FoodPacketEat.rva)&&
+        branch(packetEat,FoodPacketEat.rva,0x877AB25,0xE9,0x9A1FB10),
         "normal EatFood wrapper reaches PacketModule then PlayerEatOneFood, retaining ability flow");
-    require(branch(foodCleanup,FoodSlotCleanup.rva,0x9D551C6,0xE8,0x87695F0),
+    require(branch(foodCleanup,FoodSlotCleanup.rva,0x9D55276,0xE8,0x8769670),
         "quickbar cleanup resolves inventory GUID via GetItemByGUID, not MakeGUID");
     const unsigned char foodIdentity[]={0x48,0x8b,0x8e,0x50,0x01,0,0,0x8b,0x96,0xe0,0,0,0};
-    require(!memcmp(packetEat.data()+0x877AA92-FoodPacketEat.rva,foodIdentity,sizeof(foodIdentity)),
+    require(!memcmp(packetEat.data()+0x877AB12-FoodPacketEat.rva,foodIdentity,sizeof(foodIdentity)),
         "native food action forwards item's separate MakeGUID and config ID");
-    require(branch(node,AutoNode.rva,0xC56DEFC,0xE8,AutoGetter.rva)&&
-        branch(node,AutoNode.rva,0xC56DF10,0xE9,SetBoolOutput.rva),"real AutoGetFish node calls boolean getter then tailcalls boolean output setter");
-    require(branch(netCapture,CatchByNet.rva,0x9907568,0xE8,ToolMake.rva)&&
-        branch(netCapture,CatchByNet.rva,0x9907604,0xE8,PlayAttackRequest.rva)&&
-        branch(netCapture,CatchByNet.rva,0x99074CB,0xE8,0xA5CB010),"insect native helper preserves tool GUID and both game request branches");
-    require(branch(removeCreature,RemoveCreature.rva,0x9974B51,0xE8,PlayAttackRequest.rva)&&
-        branch(removeCreature,RemoveCreature.rva,0x9974B83,0xE8,0xAAC6280),"generic creature helper sends request then destroys locally and must not be used as capture confirmation");
-    require(branch(get,RealCatch.rva,0xA1D472B,0xE8,0xA5B1640),"real catch implementation calls PlayAttackReq settlement path");
-    require(branch(sea,SeaHunting.rva,0x9B46CBF,0xE8,PlayAttackRequest.rva),"dedicated pliers utility reaches normal PlayAttackReq");
-    require(branch(shakeCall,ShakeCall.rva,0x9B496F8,0xE8,0xA5C7F10),"shake pipeline retains the full game request with direction/drop placement payload");
-    require(branch(farmingBlacklist,FarmingBlacklist.rva,0xB2FF118,0xE8,0xB5887F0)&&
-        branch(farmingBlacklist,FarmingBlacklist.rva,0xB2FF14E,0xE8,0xB5887F0)&&
-        branch(farmingBlacklist,FarmingBlacklist.rva,0xB2FF188,0xE9,0xB5887F0),
+    require(branch(node,AutoNode.rva,0xC56DF7C,0xE8,AutoGetter.rva)&&
+        branch(node,AutoNode.rva,0xC56DF90,0xE9,SetBoolOutput.rva),"real AutoGetFish node calls boolean getter then tailcalls boolean output setter");
+    require(branch(netCapture,CatchByNet.rva,0x9907618,0xE8,ToolMake.rva)&&
+        branch(netCapture,CatchByNet.rva,0x99076B4,0xE8,PlayAttackRequest.rva)&&
+        branch(netCapture,CatchByNet.rva,0x990757B,0xE8,0xA5CB0C0),"insect native helper preserves tool GUID and both game request branches");
+    require(branch(removeCreature,RemoveCreature.rva,0x9974C01,0xE8,PlayAttackRequest.rva)&&
+        branch(removeCreature,RemoveCreature.rva,0x9974C33,0xE8,0xAAC6320),"generic creature helper sends request then destroys locally and must not be used as capture confirmation");
+    require(branch(get,RealCatch.rva,0xA1D47DB,0xE8,0xA5B16F0),"real catch implementation calls PlayAttackReq settlement path");
+    require(branch(sea,SeaHunting.rva,0x9B46D6F,0xE8,PlayAttackRequest.rva),"dedicated pliers utility reaches normal PlayAttackReq");
+    require(branch(shakeCall,ShakeCall.rva,0x9B497A8,0xE8,0xA5C7FC0),"shake pipeline retains the full game request with direction/drop placement payload");
+    require(branch(farmingBlacklist,FarmingBlacklist.rva,0xB2FF1A8,0xE8,0xB588880)&&
+        branch(farmingBlacklist,FarmingBlacklist.rva,0xB2FF1DE,0xE8,0xB588880)&&
+        branch(farmingBlacklist,FarmingBlacklist.rva,0xB2FF218,0xE9,0xB588880),
         "private farming blacklist is three configuration tag checks, not a server pickup result");
     const unsigned char catchArgs[]={0xc6,0x44,0x24,0x30,0,0xc7,0x44,0x24,0x28,0,0,0,0,
         0xc7,0x44,0x24,0x20,1,0,0,0};
-    require(!memcmp(sea.data()+0x9B46C9E-SeaHunting.rva,catchArgs,sizeof(catchArgs))&&
-        !memcmp(get.data()+0xA1D470A-RealCatch.rva,catchArgs,sizeof(catchArgs)),
+    require(!memcmp(sea.data()+0x9B46D4E-SeaHunting.rva,catchArgs,sizeof(catchArgs))&&
+        !memcmp(get.data()+0xA1D47BA-RealCatch.rva,catchArgs,sizeof(catchArgs)),
         "actual pliers and fish success requests use false, index zero and operation one instead of generic collect fourteen");
     const unsigned char seaCode[]={0x83,0x7a,0x28,0,0x75,0x3f,0x48,0x8b,0x71,0x10};
-    require(!memcmp(seaReply.data()+0x9B46E0A-SeaHuntingReply.rva,seaCode,sizeof(seaCode)),
+    require(!memcmp(seaReply.data()+0x9B46EBA-SeaHuntingReply.rva,seaCode,sizeof(seaCode)),
         "pliers callback reads retcode at +28 and captures target GUID at +10 only on server success");
-    require(branch(authority,DragAuthorityTick.rva,0xCC8DC53,0xE8,DragTick.rva)&&
-        branch(dragTick,DragTick.rva,0xCC87001,0xE8,DragSuccess.rva),"real authority drag tick reaches the normal task success helper");
-    require(branch(dragSuccess,DragSuccess.rva,0xCC85309,0xE8,0xB600280)&&
-        branch(dragNode,DragNodeSuccess.rva,0xBE3555D,0xE8,0x9F44F50),"real drag success broadcasts task event and node emits graph execution output");
-    require(branch(rtpc,SetAudioRtpc.rva,0x9AE8731,0xE8,0xC9A6450)&&
-        branch(dragTick,DragTick.rva,0xCC876D0,0xE8,0xC9A6450),"audio cleanup wrapper and game's drag input branch use the same audio manager SetRTPC");
+    require(branch(authority,DragAuthorityTick.rva,0xCC8D9B3,0xE8,DragTick.rva)&&
+        branch(dragTick,DragTick.rva,0xCC86D61,0xE8,DragSuccess.rva),"real authority drag tick reaches the normal task success helper");
+    require(branch(dragSuccess,DragSuccess.rva,0xCC85069,0xE8,0xB600310)&&
+        branch(dragNode,DragNodeSuccess.rva,0xBE355ED,0xE8,0x9F45000),"real drag success broadcasts task event and node emits graph execution output");
+    require(branch(rtpc,SetAudioRtpc.rva,0x9AE87E1,0xE8,0xC9A61B0)&&
+        branch(dragTick,DragTick.rva,0xCC87430,0xE8,0xC9A61B0),"audio cleanup wrapper and game's drag input branch use the same audio manager SetRTPC");
     const unsigned char idleInput[]={0x80,0xbe,0x86,0x01,0,0,0,0x75,0x04,0x45,0x0f,0x57,0xc0};
     const unsigned char rtpcArgs[]={0xba,0x13,0x7d,0x50,0x40,0x41,0x0f,0x28,0xd0,0x45,0x31,0xc9};
-    require(!memcmp(dragTick.data()+0xCC876AE-DragTick.rva,idleInput,sizeof(idleInput))&&
-        !memcmp(dragTick.data()+0xCC876C4-DragTick.rva,rtpcArgs,sizeof(rtpcArgs)),
+    require(!memcmp(dragTick.data()+0xCC8740E-DragTick.rva,idleInput,sizeof(idleInput))&&
+        !memcmp(dragTick.data()+0xCC87424-DragTick.rva,rtpcArgs,sizeof(rtpcArgs)),
         "native idle input selects zero for RTPC 40507D13 and playing ID zero");
     const unsigned char pickupFields[]={0x4c,0x89,0x70,0x20,0x4c,0x89,0x78,0x30,0x88,0x58,0x28};
-    require(!memcmp(pickup.data()+0xA5B7D57-PickupRequest.rva,pickupFields,sizeof(pickupFields)),
+    require(!memcmp(pickup.data()+0xA5B7E07-PickupRequest.rva,pickupFields,sizeof(pickupFields)),
         "full pickup entry writes fromGuid, target entityGuid and isFromNpc into distinct verified protocol fields");
-    require(branch(pickup,PickupRequest.rva,0xA5B7D21,0xe8,PickupPreCheck.rva)&&
-        branch(pickup,PickupRequest.rva,0xA5B7DE7,0xe9,0x8AF1A00),
+    require(branch(pickup,PickupRequest.rva,0xA5B7DD1,0xe8,PickupPreCheck.rva)&&
+        branch(pickup,PickupRequest.rva,0xA5B7E97,0xe9,0x8AF1A80),
         "pickup entry preserves network precheck and supports its original null-callback Send path");
-    require(branch(flowerInfo,FlowerInfo.rva,0xC2FEEBF,0xe8,0x9A04FE0),"flower state is queried from actual entity data by GUID");
-    require(branch(flowerTask,PickSubEntity.rva,0xC607F91,0xe8,PlayAttackRequest.rva)&&
-        branch(playRequest,PlayAttackRequest.rva,0xA5B1773,0xe8,0xA5B1870)&&
-        branch(playRequest,PlayAttackRequest.rva,0xA5B1805,0xe9,0x8AF1A00),
+    require(branch(flowerInfo,FlowerInfo.rva,0xC2FEF3F,0xe8,0x9A05090),"flower state is queried from actual entity data by GUID");
+    require(branch(flowerTask,PickSubEntity.rva,0xC608011,0xe8,PlayAttackRequest.rva)&&
+        branch(playRequest,PlayAttackRequest.rva,0xA5B1823,0xe8,0xA5B1920)&&
+        branch(playRequest,PlayAttackRequest.rva,0xA5B18B5,0xe9,0x8AF1A80),
         "pick-sub-entity task uses original attack packing and supported null-callback Send");
     const unsigned char flowerNativeArgs[]={0xc6,0x44,0x24,0x30,0x01,0xc7,0x44,0x24,0x28,0,0,0,0,
         0xc7,0x44,0x24,0x20,0x0c,0,0,0,0x48,0x89,0xf9,0x4c,0x89,0xf2,0x45,0x31,0xc0,0x49,0x89,0xd9};
-    require(!memcmp(flowerTask.data()+0xC607F70-PickSubEntity.rva,flowerNativeArgs,sizeof(flowerNativeArgs)),
+    require(!memcmp(flowerTask.data()+0xC607FF0-PickSubEntity.rva,flowerNativeArgs,sizeof(flowerNativeArgs)),
         "real sub-entity task passes true, index zero, operation 12, picker GUID, tool zero and target GUID");
     instant_test::NativeSmoke();
 }

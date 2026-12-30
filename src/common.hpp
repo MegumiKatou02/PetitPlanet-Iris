@@ -17,6 +17,7 @@
 #include "collection_assist.hpp"
 #include "uid_display.hpp"
 #include "outfit.hpp"
+#include "luca.hpp"
 #include "misc.hpp"
 #include "auto_drop.hpp"
 #include "auto_cook.hpp"
@@ -40,8 +41,8 @@ template<class Read> Vec3 ReadPositionOrInvalid(Read read) {
     return position;
 }
 inline bool ValidScale(float v) { return std::isfinite(v) && v >= 0.f && v <= 10.f; }
-enum class Action { SetScale, RestoreScale, Teleport, SavePosition, ReturnPosition, Retry, UnlockFps, RestoreFps, ApplyOutfit, RestoreOutfit, FlyStep, Unstuck };
-struct Command { Action action{}; float scale{1}; Vec3 position{}; uint64_t playerGuid{}; uint32_t playerSerial{}; ULONGLONG issued{}; uint32_t outfitId{}; };
+enum class Action { SetScale, RestoreScale, Teleport, SavePosition, ReturnPosition, Retry, UnlockFps, RestoreFps, ApplyOutfit, RestoreOutfit, FlyStep, Unstuck, ApplyLuca, RestoreLuca };
+struct Command { Action action{}; float scale{1}; Vec3 position{}; uint64_t playerGuid{}; uint32_t playerSerial{}; ULONGLONG issued{}; uint32_t outfitId{}; uint32_t lucaId{}; };
 struct Snapshot {
     bool runtimeReady{}, playerReady{}, hasSaved{}, scaleChanged{};
     bool unstuckAvailable{},unstuckReady{};
@@ -113,7 +114,7 @@ inline std::atomic<bool> startupReady{false};
 inline HMODULE selfModule{};
 // Dynamic Win32 TLS also works when a manual mapper does not register static TLS.
 inline DWORD threadStateIndex=TLS_OUT_OF_INDEXES;
-enum ThreadFlag : uintptr_t { InRender=1, InPresent=2, OverlayRecording=4, InRuntime=8, InUidDisplay=16, InOutfit=32, InDialogue=128, InBuildZoomRestore=256, InBuildZoomPatch=512, InDialogueUi=1024 };
+enum ThreadFlag : uintptr_t { InRender=1, InPresent=2, OverlayRecording=4, InRuntime=8, InUidDisplay=16, InOutfit=32, InLuca=64, InDialogue=128, InBuildZoomRestore=256, InBuildZoomPatch=512, InDialogueUi=1024 };
 inline uintptr_t ThreadState() {
     return threadStateIndex==TLS_OUT_OF_INDEXES?0:reinterpret_cast<uintptr_t>(TlsGetValue(threadStateIndex));
 }

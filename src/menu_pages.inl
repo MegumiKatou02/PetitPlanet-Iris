@@ -776,6 +776,173 @@ void DrawAppearancePage() {
         ImGui::PopID();
     }
     Hint("套用会把该套组的服装 + 发型 + 瞳型一起换上。","Apply puts on the set's clothes, hairstyle and eyes."); EndCard();
+    Card("luca-fruit","露卡果实","Luca fruit");
+    auto lucaStatus=luca.Status();
+    static std::vector<LucaEntry> lucaCatalog;
+    static uint64_t lucaCatalogVersion{};
+    luca.CopyCatalog(lucaCatalogVersion,lucaCatalog);
+    static char lucaSearch[64]{};
+    static char lucaManual[11]{};
+    static uint32_t lucaManualSynced{0xFFFFFFFFu};
+    static bool lucaManualLoaded{};
+    if(!lucaManualLoaded||lucaManualSynced!=preferences.lucaId) {
+        std::string text=preferences.lucaManual;
+        if(text.empty()&&ValidLucaId(preferences.lucaId)) text=std::to_string(preferences.lucaId);
+        sprintf_s(lucaManual,sizeof(lucaManual),"%s",text.c_str());
+        lucaManualSynced=preferences.lucaId;
+        lucaManualLoaded=true;
+    }
+    bool lucaCanQuery=snapshot.runtimeReady&&alive;
+    bool lucaCanApply=snapshot.runtimeReady&&snapshot.playerReady&&alive&&
+        !lucaStatus.applyFaulted&&
+        (!lucaStatus.initialized||lucaStatus.applyAvailable);
+    auto sendLuca=[&](Action action,uint32_t id) {
+        Command command; command.action=action; command.lucaId=id;
+        command.playerGuid=snapshot.playerGuid; command.playerSerial=snapshot.playerSerial;
+        state.Push(command);
+    };
+    bool lucaBusy=lucaStatus.catalogLoading&&!lucaStatus.catalogReady;
+    ImGui::BeginDisabled(!lucaCanQuery||lucaBusy);
+    if(Button("load-luca",
+        lucaStatus.catalogReady?"重新读取露卡列表":"读取露卡列表",
+        lucaStatus.catalogReady?"Reload Luca list":"Load Luca list",
+        !lucaStatus.catalogReady,ImVec2(-1,0))) luca.RequestCatalog();
+    ImGui::EndDisabled();
+    if(!snapshot.runtimeReady)
+        Note("等待游戏运行时连接后即可读取露卡配置表。",
+            "Waiting for the game runtime before the Luca config table can be read.");
+    else if(!lucaStatus.initialized)
+        Note("尚未初始化；点击上方按钮读取露卡配置表。",
+            "Not initialized. Click the button above to read the Luca config table.");
+    else if(!lucaStatus.catalogAvailable)
+        Note("露卡列表不可用，可直接输入 ID 查询名称。","Luca list unavailable; enter an ID to look up its name.");
+    else if(lucaBusy) {
+        float progress=lucaStatus.catalogTotal?
+            float(lucaStatus.catalogLoaded)/float(lucaStatus.catalogTotal):0.f;
+        ImGui::ProgressBar(progress,ImVec2(-1,0));
+        ImGui::TextDisabled(T("读取露卡配置  %u / %u","Loading Luca config  %u / %u"),
+            lucaStatus.catalogLoaded,lucaStatus.catalogTotal);
+    } else if(lucaStatus.catalogReady) {
+        ImGui::TextUnformatted(T("搜索名称或 ID","Search name or ID"));
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##luca-search",T("输入露卡名称或数字 ID","Type a Luca name or numeric ID"),
+            lucaSearch,sizeof(lucaSearch));
+        std::vector<size_t> matches;
+        matches.reserve(lucaCatalog.size());
+        for(size_t i=0;i<lucaCatalog.size();++i)
+            if(LucaMatches(lucaCatalog[i],lucaSearch)) matches.push_back(i);
+        size_t shown=std::min<size_t>(matches.size(),300);
+        float listHeight=48.f;
+        if(!matches.empty())
+            listHeight=std::min(220.f,10.f+float(std::min<size_t>(matches.size(),7))*30.f);
+        ImGui::BeginChild("luca-list",ImVec2(0,listHeight),ImGuiChildFlags_Borders);
+        if(matches.empty()) ImGui::TextDisabled(T("没有匹配的露卡","No matching Luca entries"));
+        for(size_t i=0;i<shown;++i) {
+            const auto& entry=lucaCatalog[matches[i]];
+            std::string label=LucaLabel(entry);
+            for(char& c:label) if(c=='#') c='@';
+            label+="###luca";
+            label+=std::to_string(entry.id);
+            ImGui::PushID(static_cast<int>(entry.id));
+            if(ImGui::Selectable(label.c_str(),preferences.lucaId==entry.id,0,ImVec2(0,20))) {
+                Remember(preferences.lucaId,entry.id);
+                Remember(preferences.lucaManual,std::to_string(entry.id));
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+        if(matches.size()>shown)
+            Note("结果过多，仅显示前 300 项，请继续输入关键字。","Too many results; showing the first 300. Refine the search.");
+    } else {
+        Note("尚未读取露卡列表，点击上方按钮开始读取。",
+            "The Luca list is not loaded. Click the button above to load it.");
+        if(!lucaStatus.catalogError.empty()) ImGui::TextDisabled("%s",lucaStatus.catalogError.c_str());
+    }
+    const LucaEntry* lucaSelected=nullptr;
+    for(const auto& entry:lucaCatalog) if(entry.id==preferences.lucaId) { lucaSelected=&entry; break; }
+    ImGui::TextDisabled(T("已选：%s","Selected: %s"),
+        lucaSelected?LucaLabel(*lucaSelected).c_str():T("未选择","none"));
+    ImGui::Spacing(); ImGui::TextUnformatted(T("手动输入露卡 ID","Luca ID"));
+    float lucaIdButtonWidth=110.f;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x-lucaIdButtonWidth-10);
+    if(ImGui::InputText("##luca-id",lucaManual,sizeof(lucaManual),ImGuiInputTextFlags_CallbackCharFilter,
+        [](ImGuiInputTextCallbackData* data) -> int { return data->EventChar<'0'||data->EventChar>'9'; }))
+        Remember(preferences.lucaManual,std::string(lucaManual));
+    uint32_t parsedLuca{};
+    bool validLuca=ParseLucaId(lucaManual,parsedLuca);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!lucaCanQuery||!validLuca);
+    if(Button("lookup-luca","查询名称","Look up name",false,ImVec2(lucaIdButtonWidth,0))) {
+        Remember(preferences.lucaId,parsedLuca);
+        luca.RequestNameLookup(parsedLuca);
+    }
+    ImGui::EndDisabled();
+    if(validLuca&&lucaStatus.nameFound&&lucaStatus.lookedUpId==parsedLuca)
+        ImGui::TextDisabled(T("ID %u：%s","ID %u: %s"),lucaStatus.lookedUpId,lucaStatus.lookedUpName.c_str());
+    else if(validLuca&&lucaStatus.lookedUpId==parsedLuca)
+        ImGui::TextDisabled(T("未找到 ID %u 的名称","No name for ID %u"),lucaStatus.lookedUpId);
+    if(lucaManual[0]&&!validLuca)
+        Note("请输入 1~4294967295 的露卡 ID。","Enter a Luca ID from 1 to 4294967295.");
+    float lucaButtonWidth=(ImGui::GetContentRegionAvail().x-10)/2;
+    ImGui::BeginDisabled(!lucaCanApply||!validLuca);
+    if(Button("apply-luca","应用所选露卡","Apply selected Luca",true,ImVec2(lucaButtonWidth,0)))
+        sendLuca(Action::ApplyLuca,validLuca?parsedLuca:preferences.lucaId);
+    ImGui::EndDisabled(); ImGui::SameLine();
+    ImGui::BeginDisabled(!lucaCanApply||!lucaStatus.originalCaptured);
+    if(Button("restore-luca","恢复原始露卡","Restore original",false,ImVec2(lucaButtonWidth,0)))
+        sendLuca(Action::RestoreLuca,0);
+    ImGui::EndDisabled();
+    if(lucaStatus.applied) {
+        char line[256]{};
+        sprintf_s(line,"%s %u  %s %d",T("已应用露卡","Applied Luca"),lucaStatus.appliedId,
+            T("槽位","slot"),lucaStatus.appliedSlot);
+        ImGui::TextDisabled("%s",line);
+    }
+    if(!lucaStatus.applyMessage.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::PushTextWrapPos();
+        ImGui::TextUnformatted(lucaStatus.applyMessage.c_str());
+        ImGui::PopTextWrapPos(); ImGui::PopStyleColor();
+    }
+    if(!lucaStatus.slots.empty()) {
+        std::string slotText;
+        for(size_t i=0;i<lucaStatus.slots.size();++i) {
+            if(i) slotText+=", ";
+            slotText+=std::to_string(lucaStatus.slots[i]);
+        }
+        ImGui::TextDisabled(T("星球树槽位：%s","Planet tree slots: %s"),slotText.c_str());
+    }
+    if(lucaStatus.applyFaulted)
+        Note("露卡应用已停止：原生访问异常。","Luca apply stopped after a native access fault.");
+    else if(!lucaStatus.applyAvailable&&lucaStatus.initialized)
+        Note("露卡应用不可用（需要进入有星球树的星球场景，并读取一次列表/探测以初始化）。",
+            "Luca apply unavailable (enter a planet with a planet tree, and load the list or run the probe to initialize).");
+    ImGui::Spacing();
+    ImGui::BeginDisabled(!lucaCanQuery||lucaStatus.probeRunning);
+    if(Button("probe-luca",
+        lucaStatus.probeRunning?"正在探测运行时 API…":"导出露卡 API 探测报告",
+        lucaStatus.probeRunning?"Probing runtime API...":"Export Luca API probe report",
+        false,ImVec2(-1,0))) luca.RequestProbe();
+    ImGui::EndDisabled();
+    if(lucaStatus.probeRunning)
+        Note("正在枚举运行时类/方法/配置表…","Enumerating runtime classes, methods and config tables...");
+    else if(lucaStatus.probeFailed&&!lucaStatus.probeMessage.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::PushTextWrapPos();
+        ImGui::TextUnformatted((std::string(T("探测失败：","Probe failed: "))+lucaStatus.probeMessage).c_str());
+        ImGui::PopTextWrapPos(); ImGui::PopStyleColor();
+    }
+    else if(lucaStatus.probeDone) {
+        ImGui::TextDisabled(T("探测完成：类 %u，成员 %u","Probe done: %u classes, %u members"),
+            lucaStatus.probeClasses,lucaStatus.probeMembers);
+        if(!lucaStatus.probeFile.empty())
+            ImGui::TextWrapped("%s",lucaStatus.probeFile.c_str());
+    }
+    Hint("配置表名称在本机解密后才可读取；探测报告只写入本地文件，不发送网络请求。",
+        "Config names exist only decrypted at runtime; the probe writes a local text file and sends no network requests.");
+    Note("“应用”只在本机改星球树的露卡果实并切换对应的星球水景/河流效果，不会向服务器发送请求，也不会保存到账号；切换场景/服务器同步/重登后可能恢复，可再次应用或点击恢复。",
+        "Apply changes the planet tree's Luca fruit and its planet water/river environment locally only; it sends nothing to the server and is not saved to the account. Scene changes, server sync or relog may reset it; apply again or restore.");
+    EndCard();
     Card("uid-display","UID 显示","UID display");
     char digits[21]{};
     preferences.uidDraft.copy(digits,sizeof(digits)-1);
@@ -915,8 +1082,15 @@ void DrawPanel(const char* renderer) {
         }
         ImGui::Spacing();
         DrawFreeSoftwareNotice();
+        const float footerWidth=ImGui::GetContentRegionAvail().x;
+        float footerHeight=30.f;
+        if(!s.error.empty()) {
+            // Keep the wrapped error text inside the footer instead of scrolling the page.
+            float errorHeight=ImGui::CalcTextSize(s.error.c_str(),nullptr,false,footerWidth).y;
+            footerHeight+=errorHeight+ImGui::GetStyle().ItemSpacing.y;
+        }
         ImGui::PushID(int(ui::page));
-        ImGui::BeginChild("page-content",ImVec2(0,-30),ImGuiChildFlags_None);
+        ImGui::BeginChild("page-content",ImVec2(0,-footerHeight),ImGuiChildFlags_None);
         switch(ui::page) {
         case ui::Page::General:DrawGeneral(s,alive);break;
         case ui::Page::Esp:DrawEspPage();break;
@@ -934,6 +1108,12 @@ void DrawPanel(const char* renderer) {
         if(!s.error.empty()) { ImGui::SameLine(); if(Button("retry-runtime","重新连接","Reconnect")) state.Push({Action::Retry}); }
         const char* footer=T("Insert  显示 / 隐藏","Insert  Show / hide");
         ImGui::SameLine(); ImGui::SetCursorPosX(right-ImGui::CalcTextSize(footer).x); ImGui::TextDisabled("%s",footer);
+        if(!s.error.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text,Attention);
+            ImGui::PushTextWrapPos(right);
+            ImGui::TextUnformatted(s.error.c_str());
+            ImGui::PopTextWrapPos(); ImGui::PopStyleColor();
+        }
     }
     ImGui::End();
     SavePreferences();
