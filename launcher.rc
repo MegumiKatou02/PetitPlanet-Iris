@@ -1,1 +1,27 @@
+#include <winver.h>
+#include "src\\launcher_version.h"
 101 RCDATA "bin\\PetitPlanetGM.dll"
+1 VERSIONINFO
+FILEVERSION PETITPLANET_VERSION_NUM
+PRODUCTVERSION PETITPLANET_VERSION_NUM
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "PetitPlanet Iris"
+      VALUE "FileDescription", "Petit Planet Iris Launcher"
+      VALUE "FileVersion", PETITPLANET_VERSION_STR
+      VALUE "InternalName", "GMStart"
+      VALUE "OriginalFilename", "GMStart.exe"
+      VALUE "ProductName", "Petit Planet Iris"
+      VALUE "ProductVersion", PETITPLANET_VERSION_STR
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

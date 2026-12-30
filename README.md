@@ -16,6 +16,17 @@
 
 **Iris** là bảng hỗ trợ trong game độc lập dành cho phiên bản PC của *Petit Planet*. Hỗ trợ tiếng Việt và tiếng Anh.
 
+### Tải và kiểm tra bản phát hành
+
+Chỉ tải `GMStart.exe` từ mục **Releases** của repository này (bản zip chỉ gồm `GMStart.exe` + `README.txt`; DLL đã được nhúng sẵn bên trong). Mỗi bản phát hành kèm `SHA256SUMS.txt`:
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\GMStart.exe
+gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
+```
+
+Tool inject DLL nên một số trình diệt virus có thể báo nhầm (false positive); source mở, build tự động trên GitHub Actions và có attestation để đối chiếu. Xem [SECURITY.md](SECURITY.md).
+
 ### Mở menu
 
 Nhấn <kbd>Insert</kbd> trong cửa sổ game để hiện hoặc ẩn Iris. Dùng nút **VI / EN** ở góc trên bên phải để đổi ngôn ngữ. Cài đặt menu được tự động lưu và khôi phục vào lần mở sau.
@@ -33,6 +44,17 @@ Nhấn <kbd>Insert</kbd> trong cửa sổ game để hiện hoặc ẩn Iris. D�
 ## English
 
 **Iris** is an independent in-game cheat panel for the PC version of *Petit Planet*. Supports Vietnamese and English.
+
+### Download and verify
+
+Download `GMStart.exe` only from this repository's **Releases** page (the zip contains only `GMStart.exe` + `README.txt`; the DLL is embedded inside the EXE). Each release ships with `SHA256SUMS.txt`:
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\GMStart.exe
+gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
+```
+
+Because the tool injects a DLL, some antivirus engines may report false positives. The source is public, built on GitHub Actions, and the build provenance attestation lets you verify the binary. See [SECURITY.md](SECURITY.md).
 
 ### Open the menu
 

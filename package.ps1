@@ -1,13 +1,17 @@
 param(
     [string]$Version='1.0.0',
     [switch]$SkipBuild,
+    [switch]$Sign,
+    [string]$CertPath='',
+    [switch]$VirusTotal,
     [switch]$Publish
 )
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
+if($Version -notmatch '^\d+\.\d+\.\d+$'){ throw "Version must be x.y.z (got '$Version')" }
 
 if(!$SkipBuild) {
-    & (Join-Path $PSScriptRoot 'build.ps1')
+    & (Join-Path $PSScriptRoot 'build.ps1') -Version $Version
     if($LASTEXITCODE -ne 0){ throw 'Build failed' }
 }
 
@@ -23,6 +27,23 @@ $dllBytes=[System.IO.File]::ReadAllBytes($dll)
 $probe=[System.BitConverter]::ToString($dllBytes,0,256)
 $hay=[System.BitConverter]::ToString($exeBytes)
 if($hay.IndexOf($probe) -lt 0){ throw "GMStart.exe does not contain the embedded PetitPlanetGM.dll - rebuild with .\build.ps1" }
+
+if($Sign) {
+    if(!$CertPath){ $CertPath=$env:PETITPLANET_CERT_PFX }
+    if(!$CertPath){ throw '-Sign requires -CertPath or PETITPLANET_CERT_PFX (path to .pfx).' }
+    if(!(Test-Path $CertPath)){ throw "Certificate not found: $CertPath" }
+    $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+    $signtool=Get-ChildItem -Path (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin') -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } | Sort-Object FullName -Descending | Select-Object -First 1
+    if(!$signtool){ throw 'signtool.exe not found. Install the Windows SDK.' }
+    $signArgs=@('sign','/fd','SHA256','/f',$CertPath)
+    if($env:PETITPLANET_CERT_PASS){ $signArgs+=@('/p',$env:PETITPLANET_CERT_PASS) }
+    $signArgs+=@('/tr','http://timestamp.digicert.com','/td','SHA256',$launcher)
+    & $signtool.FullName @signArgs
+    if($LASTEXITCODE -ne 0){ throw 'signtool sign failed' }
+    & $signtool.FullName verify /pa $launcher
+    if($LASTEXITCODE -ne 0){ throw 'signtool verify failed' }
+}
 
 $name="PetitPlanet-Iris-v$Version"
 $dist=Join-Path $PSScriptRoot 'dist'
@@ -60,6 +81,11 @@ FILE / LOGS
 - Log: %LOCALAPPDATA%\PetitPlanetGM\GMTool.log
 - Bao cao do API Luca: %LOCALAPPDATA%\PetitPlanetGM\luca-probe.txt
 
+KIEM TRA FILE / VERIFY
+- SHA-256 cua GMStart.exe va file zip nam trong SHA256SUMS.txt kem theo release.
+- Windows: Get-FileHash -Algorithm SHA256 GMStart.exe
+- Build provenance: gh attestation verify GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
+
 MOI THU CHI SUA TREN MAY / CLIENT-ONLY
 Khong co yeu cau nao gui len server; Restore tra lai trang thai goc.
 Chi dung voi tai khoan / game cua ban; ban tu chiu trach nhiem.
@@ -72,7 +98,37 @@ Set-Content -Path (Join-Path $stage 'README.txt') -Value $readme -Encoding UTF8
 $zip=Join-Path $dist "$name.zip"
 if(Test-Path $zip){ Remove-Item $zip -Force }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
+
+$exeHash=(Get-FileHash -Algorithm SHA256 (Join-Path $stage 'GMStart.exe')).Hash.ToLower()
+$zipHash=(Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+$sumsFile=Join-Path $dist "$name-SHA256SUMS.txt"
+$sums="$exeHash  GMStart.exe`n$zipHash  $name.zip`n"
+Set-Content -Path $sumsFile -Value $sums -Encoding ASCII
 Write-Host "Package: $zip"
+Write-Host "SHA256 GMStart.exe: $exeHash"
+Write-Host "SHA256 $name.zip : $zipHash"
+Write-Host "Checksums: $sumsFile"
+
+$vtLink=''
+if($VirusTotal){
+    if(!$env:VT_API_KEY){ Write-Host 'VirusTotal: VT_API_KEY not set. Upload manually at https://www.virustotal.com/gui/home/upload' }
+    else {
+        try {
+            $resp=& curl.exe -s -X POST 'https://www.virustotal.com/api/v3/files' -H "x-apikey: $env:VT_API_KEY" -F "file=@$zip"
+            $json=$resp | ConvertFrom-Json
+            if($json.data.id){
+                $vtLink="https://www.virustotal.com/gui/file-analysis/$($json.data.id)"
+                Write-Host "VirusTotal: $vtLink"
+            } else { Write-Host "VirusTotal upload failed: $resp" }
+        } catch { Write-Host "VirusTotal upload failed: $_" }
+    }
+}
+
+$sourceCommit='unknown'
+try { $sourceCommit=(& git rev-parse --short HEAD 2>$null) } catch {}
+
+$vtLine=''
+if($vtLink){ $vtLine="- VirusTotal: $vtLink" } else { $vtLine='- VirusTotal: chua quet (co the tu upload zip len virustotal.com)' }
 
 $notes=@"
 ## PetitPlanet Iris v$Version
@@ -80,17 +136,36 @@ $notes=@"
 ### Download
 - Tai file ``$name.zip`` o muc Assets ben duoi.
 - Giai nen, chi can ``GMStart.exe`` (DLL da nhung san ben trong).
+- Checksum: xem ``$name-SHA256SUMS.txt`` dinh kem.
 
 ### Usage
 1. Mo game Petit Planet truoc (hoac de tool tu khoi dong).
 2. Chay ``GMStart.exe`` bang Administrator. Neu game dang chay, tool tu tim ``PetitPlanet.exe`` va inject vao luon; neu chua co game, tool hoi chon ``PetitPlanet.exe`` (hoac keo tha file game vao ``GMStart.exe``) roi khoi dong game va inject.
 3. Nhan ``Insert`` trong game de mo panel. Chuyen ngon ngu bang nut **VI / EN** goc tren phai.
 
+### Checksums (SHA-256)
+``````
+$exeHash  GMStart.exe
+$zipHash  $name.zip
+``````
+Verify tren Windows:
+``````powershell
+Get-FileHash -Algorithm SHA256 .\GMStart.exe
+``````
+
+### Provenance
+- Source commit: ``$sourceCommit`` (https://github.com/MegumiKatou02/PetitPlanet-Iris)
+- Build provenance attestation (GitHub Actions):
+``````powershell
+gh attestation verify GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
+``````
+
 ### Notes
 - Yeu cau Windows 10/11 x64.
 - Ban build nay khop voi phien ban Petit Planet PC hien tai (fixed RVA profile theo ``GameAssembly.dll``). Sau khi game cap nhat, tool se tu choi goi game cho den khi co ban build moi.
 - DLL duoc giai nen ra ``%LOCALAPPDATA%\PetitPlanetGM\PetitPlanetGM.dll``; cai dat tai ``%LOCALAPPDATA%\PetitPlanetGM\menu-settings.ini``.
-- Moi thay doi chi tren may (client-only), khong gui request len server.
+$vtLine
+- Tool inject DLL nen mot so trinh diet virus co the bao nham (false positive) theo heuristic. Source mo, build tu CI, co checksum de doi chieu.
 "@
 $notesFile=Join-Path $dist "$name-notes.md"
 Set-Content -Path $notesFile -Value $notes -Encoding UTF8
@@ -101,7 +176,7 @@ if($Publish) {
     $tag="v$Version"
     $existing=& gh release view $tag 2>$null
     if($LASTEXITCODE -eq 0){ throw "Release $tag already exists. Bump -Version." }
-    & gh release create $tag $zip --title "PetitPlanet Iris $tag" --notes-file $notesFile
+    & gh release create $tag $zip $sumsFile --title "PetitPlanet Iris $tag" --notes-file $notesFile
     if($LASTEXITCODE -ne 0){ throw 'gh release create failed' }
     Write-Host "Published release $tag"
 } else {
