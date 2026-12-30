@@ -175,8 +175,12 @@ if($Publish) {
     $gh=Get-Command gh -ErrorAction SilentlyContinue
     if(!$gh){ throw 'GitHub CLI (gh) not found. Install it or upload the zip manually in GitHub Releases.' }
     $tag="v$Version"
-    $existing=& gh release view $tag 2>$null
-    if($LASTEXITCODE -eq 0) {
+    $previousPreference=$ErrorActionPreference
+    $ErrorActionPreference='Continue'
+    & gh release view $tag *> $null
+    $exists=($LASTEXITCODE -eq 0)
+    $ErrorActionPreference=$previousPreference
+    if($exists) {
         & gh release upload $tag $zip $sumsFile --clobber
         if($LASTEXITCODE -eq 0){ & gh release edit $tag --notes-file $notesFile }
     } else {

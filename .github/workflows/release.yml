@@ -53,8 +53,11 @@ jobs:
           $zip = "dist/PetitPlanet-Iris-v$v.zip"
           $sums = "dist/PetitPlanet-Iris-v$v-SHA256SUMS.txt"
           $notes = "dist/PetitPlanet-Iris-v$v-notes.md"
-          gh release view $tag 2>$null | Out-Null
-          if ($LASTEXITCODE -eq 0) {
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag *> $null
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+          if ($exists) {
             gh release upload $tag $zip $sums --clobber
           } else {
             gh release create $tag $zip $sums --title "PetitPlanet Iris $tag" --notes-file $notes
