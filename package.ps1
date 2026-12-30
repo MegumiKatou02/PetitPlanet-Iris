@@ -175,16 +175,18 @@ if($Publish) {
     $gh=Get-Command gh -ErrorAction SilentlyContinue
     if(!$gh){ throw 'GitHub CLI (gh) not found. Install it or upload the zip manually in GitHub Releases.' }
     $tag="v$Version"
+    $repo=(& git remote get-url origin 2>$null) -replace '^(https://[^/]+/|git@[^:]+:)','' -replace '\.git$',''
+    if($LASTEXITCODE -eq 0 -and $repo -match '^[^/\s]+/[^/\s]+$') { $repoArgs=@('--repo',$repo) } else { $repoArgs=@() }
     $previousPreference=$ErrorActionPreference
     $ErrorActionPreference='Continue'
-    & gh release view $tag *> $null
+    & gh release view $tag @repoArgs *> $null
     $exists=($LASTEXITCODE -eq 0)
     $ErrorActionPreference=$previousPreference
     if($exists) {
-        & gh release upload $tag $zip $sumsFile --clobber
-        if($LASTEXITCODE -eq 0){ & gh release edit $tag --notes-file $notesFile }
+        & gh release upload $tag $zip $sumsFile @repoArgs --clobber
+        if($LASTEXITCODE -eq 0){ & gh release edit $tag @repoArgs --notes-file $notesFile }
     } else {
-        & gh release create $tag $zip $sumsFile --title "PetitPlanet Iris $tag" --notes-file $notesFile
+        & gh release create $tag $zip $sumsFile @repoArgs --title "PetitPlanet Iris $tag" --notes-file $notesFile
     }
     if($LASTEXITCODE -ne 0){ throw 'gh release failed' }
     Write-Host "Published release $tag"
