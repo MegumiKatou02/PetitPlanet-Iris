@@ -1,4 +1,4 @@
-// Luca fruit (露卡果实) config table reader, local planet-tree apply/restore
+// Luca fruit config table reader, local planet-tree apply/restore
 // and a read-only runtime API probe. Everything here runs on the Unity window
 // thread through the same dynamic metadata bindings as the other features;
 // only native copies cross to the UI. Nothing sends requests to the server.

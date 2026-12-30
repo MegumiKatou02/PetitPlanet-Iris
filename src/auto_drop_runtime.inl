@@ -163,16 +163,16 @@ void StopAutoDrop(const char* reason) {
 void AutoDropMove(const Snapshot& s) {
     if(dropRelocation.Arrived(s.position,s.heartbeat)) {
         dropNext=s.heartbeat+500;
-        WriteAutoDropStatus({"Arrived; resuming drops / 已换位，即将继续丢下",0,dropObserved});
+        WriteAutoDropStatus({"Arrived; resuming drops / đã đổi vị trí, tiếp tục thả đồ",0,dropObserved});
         Log("[AUTO-DROP] v4 relocation confirmed at=(%.2f,%.2f,%.2f)",s.position.x,s.position.y,s.position.z);
         return;
     }
     if(dropRelocation.moving) {
-        WriteAutoDropStatus({"Waiting for arrival / 等待传送位置同步",0,dropObserved}); return;
+        WriteAutoDropStatus({"Waiting for arrival / chờ đồng bộ vị trí dịch chuyển",0,dropObserved}); return;
     }
     Vec3 target{};
     if(!dropRelocation.Candidate(s.heartbeat,target)) {
-        WriteAutoDropStatus({"Waiting to find nearby space / 等待附近换位重试",0,dropObserved}); return;
+        WriteAutoDropStatus({"Waiting to find nearby space / chờ thử đổi vị trí gần đó",0,dropObserved}); return;
     }
     EspEntity player{};
     if(!teleport||!ValidPosition(target)||!TryInvokeValue(playerGet,nullptr,nullptr,player)||
@@ -184,56 +184,56 @@ void AutoDropMove(const Snapshot& s) {
     bool called=TryInvokeValue(teleport,nullptr,args,placed);
     Log("[AUTO-DROP] v4 relocation candidate=%u called=%d placed=%d target=(%.2f,%.2f,%.2f)",
         dropRelocation.next,called,placed,target.x,target.y,target.z);
-    if(!called) { StopAutoDrop("Relocation call failed / 换位调用异常，已停止"); return; }
+    if(!called) { StopAutoDrop("Relocation call failed / gọi đổi vị trí lỗi, đã dừng"); return; }
     if(placed) {
         dropRelocation.Sent(target,s.heartbeat);
-        WriteAutoDropStatus({"Moving to nearby space / 正在短距离换位",0,dropObserved});
+        WriteAutoDropStatus({"Moving to nearby space / đang đổi vị trí ngắn",0,dropObserved});
     }
 }
 void AutoDropTick(const Snapshot& s) {
     if(!autoDropEnabled) { dropPending={}; dropRelocation={}; dropInterval.Reset(); dropPlayer=0; dropScene=0; dropHeartbeat=0; dropNext=0; return; }
-    if(AutoCookBusy()) { WriteAutoDropStatus({"Paused for cooking / 烹饪期间暂停丢下",0,dropObserved}); return; }
+    if(AutoCookBusy()) { WriteAutoDropStatus({"Paused for cooking / tạm dừng khi nấu",0,dropObserved}); return; }
     if(s.heartbeat<dropNext) return;
     dropNext=s.heartbeat+500;
     if(!s.playerReady) { dropHeartbeat=0; return; }
     if(!autoDropReady) {
         if(menuVisible||!CollectForeground()) return;
-        if(!InitAutoDrop(autoDropImage)) { StopAutoDrop("Interface unavailable; see log / 接口不可用，请查看日志"); return; }
+        if(!InitAutoDrop(autoDropImage)) { StopAutoDrop("Interface unavailable; see log / giao diện không khả dụng, xem log"); return; }
     }
     bool multiplayer{};
-    if(!TryInvokeValue(dropApi.multi,nullptr,nullptr,multiplayer)) { StopAutoDrop("Cannot read multiplayer state / 联机状态读取失败"); return; }
+    if(!TryInvokeValue(dropApi.multi,nullptr,nullptr,multiplayer)) { StopAutoDrop("Cannot read multiplayer state / đọc trạng thái chơi mạng thất bại"); return; }
     dropHeartbeat=s.heartbeat; dropMultiplayer=multiplayer;
     if(!multiplayer) {
-        if(dropPlayer) { StopAutoDrop("Left multiplayer / 已退出联机"); return; }
-        WriteAutoDropStatus({"Waiting for multiplayer / 等待联机"}); return;
+        if(dropPlayer) { StopAutoDrop("Left multiplayer / đã thoát chơi mạng"); return; }
+        WriteAutoDropStatus({"Waiting for multiplayer / chờ chơi mạng"}); return;
     }
     Ptr manager{};
     if(!collectApi.manager||!TryInvokeObject(collectApi.manager,nullptr,nullptr,manager)||!manager) return;
     auto scene=reinterpret_cast<uintptr_t>(manager);
     if(dropPlayer&&(dropPlayer!=s.playerGuid||dropSerial!=s.playerSerial||dropScene!=scene)) {
-        StopAutoDrop("World changed / 场景或角色已变化"); return;
+        StopAutoDrop("World changed / cảnh hoặc nhân vật đã thay đổi"); return;
     }
     if(!dropPlayer) { dropObserved=0; dropPlayer=s.playerGuid; dropSerial=s.playerSerial; dropScene=scene; }
-    if(menuVisible) { WriteAutoDropStatus({"Paused: hide Iris menu / 隐藏 Iris 菜单后继续",0,dropObserved}); return; }
-    if(!CollectForeground()) { WriteAutoDropStatus({"Paused: game not focused / 游戏未聚焦",0,dropObserved}); return; }
-    if(!AssistControlsAllowed()) { WriteAutoDropStatus({"Paused: game controls disabled / 游戏控制暂不可用",0,dropObserved}); return; }
+    if(menuVisible) { WriteAutoDropStatus({"Paused: hide Iris menu / ẩn menu Iris để tiếp tục",0,dropObserved}); return; }
+    if(!CollectForeground()) { WriteAutoDropStatus({"Paused: game not focused / game không được focus",0,dropObserved}); return; }
+    if(!AssistControlsAllowed()) { WriteAutoDropStatus({"Paused: game controls disabled / điều khiển game tạm không khả dụng",0,dropObserved}); return; }
     if(dropRelocation.active) { AutoDropMove(s); return; }
     std::vector<DropStack> bag;
-    if(!ReadTemporaryDropBag(bag)) { StopAutoDrop("Backup bag read failed / 备用背包读取失败"); return; }
+    if(!ReadTemporaryDropBag(bag)) { StopAutoDrop("Backup bag read failed / đọc túi dự phòng thất bại"); return; }
     auto observed=dropPending.Observe(bag,s.heartbeat);
     if(observed==DropObservation::WaitingDelayed) {
-        WriteAutoDropStatus({"Still waiting for bag update / 背包尚未更新，继续等待",unsigned(bag.size()),dropObserved}); return;
+        WriteAutoDropStatus({"Still waiting for bag update / túi chưa cập nhật, tiếp tục chờ",unsigned(bag.size()),dropObserved}); return;
     }
     if(observed==DropObservation::Waiting) {
-        WriteAutoDropStatus({"Waiting for bag update / 等待背包更新",unsigned(bag.size()),dropObserved}); return;
+        WriteAutoDropStatus({"Waiting for bag update / chờ cập nhật túi",unsigned(bag.size()),dropObserved}); return;
     }
     if(observed==DropObservation::Changed) { ++dropObserved; dropRelocation={}; }
     auto ordered=SortedDropStacks(bag);
     unsigned locked{},zero{},invalidId{};
     for(const auto& entry:bag) { locked+=entry.locked; zero+=entry.count==0; invalidId+=!entry.guid||!entry.config; }
     auto status=ReadAutoDropStatus();
-    status.inventory="Last read / 最近读取: "+std::to_string(bag.size())+" stacks / 组; eligible / 可丢下 "+
-        std::to_string(ordered.size())+"; locked / 锁定 "+std::to_string(locked)+"; zero / 零数量 "+std::to_string(zero);
+    status.inventory="Last read / đọc gần nhất: "+std::to_string(bag.size())+" stacks / ngăn; eligible / thả được "+
+        std::to_string(ordered.size())+"; locked / khóa "+std::to_string(locked)+"; zero / số lượng 0 "+std::to_string(zero);
     WriteAutoDropStatus(status);
     if(s.heartbeat>=dropInventoryLog) {
         dropInventoryLog=s.heartbeat+10000;
@@ -243,20 +243,20 @@ void AutoDropTick(const Snapshot& s) {
     if(ordered.empty()) {
         dropRelocation={};
         dropInterval.Reset();
-        std::string text=bag.empty()?"Backup bag lists empty / 备用背包列表为空":
-            "Filtered / 已过滤: locked="+std::to_string(locked)+" zero="+std::to_string(zero)+" invalid="+std::to_string(invalidId);
+        std::string text=bag.empty()?"Backup bag lists empty / danh sách túi dự phòng trống":
+            "Filtered / đã lọc: locked="+std::to_string(locked)+" zero="+std::to_string(zero)+" invalid="+std::to_string(invalidId);
         WriteAutoDropStatus({text,unsigned(bag.size()),dropObserved}); return;
     }
     unsigned interval=ClampAutoDropInterval(autoDropIntervalMs.load());
     if(!dropInterval.Ready(s.heartbeat,interval)) {
         char text[160]{};
-        sprintf_s(text,"Next drop in %.1f s / 距离下次丢下 %.1f 秒",
+        sprintf_s(text,"Next drop in %.1f s / lần thả tiếp theo sau %.1f giây",
             dropInterval.Remaining(s.heartbeat,interval)/1000.f,dropInterval.Remaining(s.heartbeat,interval)/1000.f);
         WriteAutoDropStatus({text,unsigned(ordered.size()),dropObserved}); return;
     }
     const auto target=ordered.front(); int index=target.index;
     Ptr list{},countMethod{},itemMethod{};
-    if(!ReadDropSource(target.source,list)||!DropListMethods(list,countMethod,itemMethod)) { StopAutoDrop("Backup list changed / 备用背包结构变化"); return; }
+    if(!ReadDropSource(target.source,list)||!DropListMethods(list,countMethod,itemMethod)) { StopAutoDrop("Backup list changed / cấu trúc túi dự phòng đã thay đổi"); return; }
     Ptr item{},args[]={&index}; DropStack current;
     if(!TryInvokeObject(itemMethod,list,args,item)||!ReadDropItem(item,target.index,current)||current.locked||
         current.guid!=target.guid||current.config!=target.config||current.count!=target.count) return;
@@ -266,7 +266,7 @@ void AutoDropTick(const Snapshot& s) {
     if(!TryInvokeObject(dropApi.loot,nullptr,cfgArgs,cfg)||!cfg||api.objectClass(cfg)!=dropApi.lootClass||
         !TryInvokeValue(dropApi.lootInvalid,api.unbox(cfg),nullptr,invalid)||invalid||
         !TryInvokeValue(dropApi.lootType,api.unbox(cfg),nullptr,entityType)||!entityType) {
-        StopAutoDrop("No loot representation / 物品没有有效掉落配置"); return;
+        StopAutoDrop("No loot representation / vật phẩm không có cấu hình thả hợp lệ"); return;
     }
     if(!autoDropEnabled) return;
     uint32_t count=target.count; int reason{}; bool accepted{};
@@ -275,24 +275,24 @@ void AutoDropTick(const Snapshot& s) {
     dropPending.Begin(target,s.heartbeat); // Arm before dispatch; ambiguous failures are never replayed.
     bool called=TryInvokeValue(dropApi.drop,nullptr,dropArgs,accepted);
     Log("[AUTO-DROP] v3 source=%u guid=%llu config=%u count=%u type=%u called=%d accepted=%d reason=%d",target.source,target.guid,config,count,entityType,called,accepted,reason);
-    if(!called) { StopAutoDrop("Drop call failed / 丢下调用失败"); return; }
+    if(!called) { StopAutoDrop("Drop call failed / gọi thả đồ thất bại"); return; }
     if(!accepted) {
         // A false return did not submit a drop; it must not leave a pending request.
         dropPending={};
         if(std::find(dropApi.recoverableReasons.begin(),dropApi.recoverableReasons.end(),reason)!=dropApi.recoverableReasons.end()) {
             dropRelocation.Begin(s.position,s.heartbeat);
-            WriteAutoDropStatus({"Drop rejected; looking for nearby space / 丢下被拒绝，准备短距离换位",unsigned(ordered.size()),dropObserved});
+            WriteAutoDropStatus({"Drop rejected; looking for nearby space / thả bị từ chối, chuẩn bị đổi vị trí ngắn",unsigned(ordered.size()),dropObserved});
             return;
         }
-        StopAutoDrop("Drop rejected for another reason; see log / 其他原因拒绝丢下，请查看日志"); return;
+        StopAutoDrop("Drop rejected for another reason; see log / bị từ chối thả vì lý do khác, xem log"); return;
     }
-    WriteAutoDropStatus({"Drop sent; waiting for update / 已请求丢下，等待背包更新",unsigned(ordered.size()),dropObserved});
+    WriteAutoDropStatus({"Drop sent; waiting for update / đã gửi yêu cầu thả, chờ cập nhật túi",unsigned(ordered.size()),dropObserved});
 }
 unsigned GuardAutoDrop(const Snapshot& s) {
     __try { AutoDropTick(s); return 0; }
     __except(GetExceptionCode()==EXCEPTION_ACCESS_VIOLATION?EXCEPTION_EXECUTE_HANDLER:EXCEPTION_CONTINUE_SEARCH) { return GetExceptionCode(); }
 }
 void UpdateAutoDrop(const Snapshot& s) {
-    try { if(GuardAutoDrop(s)) StopAutoDrop("Native read fault / 读取异常，已关闭"); }
-    catch(const std::exception& e) { Log("[AUTO-DROP] %s",e.what()); StopAutoDrop("Operation failed / 操作异常，已关闭"); }
+    try { if(GuardAutoDrop(s)) StopAutoDrop("Native read fault / lỗi đọc, đã tắt"); }
+    catch(const std::exception& e) { Log("[AUTO-DROP] %s",e.what()); StopAutoDrop("Operation failed / thao tác lỗi, đã tắt"); }
 }

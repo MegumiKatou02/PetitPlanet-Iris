@@ -183,7 +183,7 @@ int wmain(int argc,wchar_t** argv) {
         if(!gm::state.Drain().empty()) throw std::runtime_error("Unstuck button did not debounce repeat click");
         report<<"PASS unstuck button readiness, identity-bound action, and repeat-click debounce\n";
 #endif
-        gm::ui::language=gm::ui::Language::Chinese; gm::ui::page=gm::ui::Page::Esp; render();
+        gm::ui::language=gm::ui::Language::Vietnamese; gm::ui::page=gm::ui::Page::Esp; render();
         auto pos=window->Pos; float right=window->Size.x-ImGui::GetStyle().WindowPadding.x;
         click(ImVec2(pos.x+right-161+54+3+24,pos.y+ImGui::GetStyle().WindowPadding.y+17));
         if(gm::ui::language!=gm::ui::Language::English||gm::ui::page!=gm::ui::Page::Esp) throw std::runtime_error("Live language switch failed");
@@ -279,7 +279,7 @@ int wmain(int argc,wchar_t** argv) {
             gm::autoCollectTools!=beforeTools||gm::esp.Settings().mask!=beforeEsp)
             throw std::runtime_error("Tab navigation changed feature settings");
         report<<"PASS live language switching and tab navigation preserve enabled features\n";
-        gm::ui::language=gm::ui::Language::Chinese; gm::ui::page=gm::ui::Page::Collection;
+        gm::ui::language=gm::ui::Language::Vietnamese; gm::ui::page=gm::ui::Page::Collection;
         ImGui::SetWindowSize(gm::ui::MenuWindowName,ImVec2(580,540));
         for(int i=0;i<8;++i) render(); Png(output/"zh-compact.png",device.Get(),context.Get(),texture.Get());
         for(auto w:ImGui::GetCurrentContext()->Windows) if(w->Active&&!w->Hidden&&w->ScrollMax.x>1) throw std::runtime_error("Compact layout horizontal overflow");

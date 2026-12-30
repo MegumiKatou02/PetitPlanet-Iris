@@ -57,7 +57,7 @@ void CookStatus(const std::string& text) {
 }
 void StopAutoCook(const std::string& text) {
     autoCookEnabled=false; cookRunning=false; cookStopReason=text; cookEnd.Stop();
-    CookStatus(cookEnd.stopping?text+"; finishing cooking session / 正在结束烹饪会话":text);
+    CookStatus(cookEnd.stopping?text+"; finishing cooking session / đang kết thúc phiên nấu":text);
 }
 bool CookReadUses(Ptr list,std::vector<CookUse>& uses) {
     int n{}; Ptr item{};
@@ -266,8 +266,8 @@ bool RefreshCookCatalog() {
         view.recipes.push_back({id,0,text});
     }
     std::sort(view.recipes.begin(),view.recipes.end(),[](const auto& a,const auto& b){return a.name<b.name;});
-    view.catalogStatus=view.recipes.empty()?"No learned recipes synced / 尚未读取到已解锁菜谱":
-        "Learned recipes / 已解锁菜谱: "+std::to_string(view.recipes.size());
+    view.catalogStatus=view.recipes.empty()?"No learned recipes synced / chưa đọc được công thức đã mở khóa":
+        "Learned recipes / công thức đã mở khóa: "+std::to_string(view.recipes.size());
     if(view.catalogStatus!=cookLastCatalogLog) {
         Log("[AUTO-COOK] %s",view.catalogStatus.c_str()); cookLastCatalogLog=view.catalogStatus;
     }
@@ -341,7 +341,7 @@ bool UpdateCookEnd(const Snapshot& s) {
         if(!TryInvokeValue(cookApi.stove,nullptr,nullptr,currentStove)) break;
         if(currentStove&&currentStove!=cookStove) {
             cookEnd={};
-            CookStatus("Cooking session changed / 烹饪会话已变化，停止自动操作"); return true;
+            CookStatus("Cooking session changed / phiên nấu đã thay đổi, dừng tự động"); return true;
         }
         bool listener{}; Ptr args[]={&cookApi.closePageEvent};
         if(!TryInvokeValue(cookApi.closePageListener,nullptr,args,listener)) break;
@@ -351,8 +351,8 @@ bool UpdateCookEnd(const Snapshot& s) {
         bool invoked=!listener||CookVoid(cookApi.closePageBroadcast,nullptr,args);
         Log("[AUTO-COOK] cooking page close listener=%d invoked=%d stove=%llu progress=%u/%u",
             int(listener),int(invoked),cookStove,cookProgress.completed,cookProgress.target);
-        if(!invoked) cookStopReason+="; cooking page close failed / 关闭烹饪界面失败，请手动关闭";
-        CookStatus(invoked?"Closing cooking screen / 正在关闭烹饪界面":cookStopReason);
+        if(!invoked) cookStopReason+="; cooking page close failed / đóng giao diện nấu thất bại, hãy tự đóng";
+        CookStatus(invoked?"Closing cooking screen / đang đóng giao diện nấu":cookStopReason);
         return true;
     }
     case CookEndAction::Complete:
@@ -363,20 +363,20 @@ bool UpdateCookEnd(const Snapshot& s) {
         if(!TryInvokeValue(cookApi.tableEntity,nullptr,nullptr,sessionTable)) break;
         if(EspGuid(sessionTable)!=cookStove) {
             // Never stop a different session the player opened during a delayed reply.
-            cookEnd={}; CookStatus("Cooking session changed / 烹饪会话已变化，停止自动操作"); return true;
+            cookEnd={}; CookStatus("Cooking session changed / phiên nấu đã thay đổi, dừng tự động"); return true;
         }
         // This enqueues the game's Finish phase; a void return is not completion.
         // Mark before invoking so a managed exception cannot cause repeated Finish events.
         cookEnd.requested=true; cookEndLog=s.heartbeat+5000;
         bool invoked=CookVoid(cookApi.finishCook);
         Log("[AUTO-COOK] native StopCooking invoked=%d stove=%llu progress=%u/%u",int(invoked),cookStove,cookProgress.completed,cookProgress.target);
-        CookStatus(invoked?"Finishing cooking session / 正在结束烹饪会话":
-            "Finish call failed; close cooking screen manually / 结束调用失败，请手动退出烹饪界面");
+        CookStatus(invoked?"Finishing cooking session / đang kết thúc phiên nấu":
+            "Finish call failed; close cooking screen manually / gọi kết thúc thất bại, hãy tự thoát giao diện nấu");
         return true;
     }
     default: break;
     }
-    CookStatus("Waiting for cooking session to end / 等待烹饪会话结束");
+    CookStatus("Waiting for cooking session to end / chờ phiên nấu kết thúc");
     if(s.heartbeat>=cookEndLog) {
         cookEndLog=s.heartbeat+15000;
         Log("[AUTO-COOK] finishing session known=%d active=%d requested=%d stove=%llu",int(known),int(active),int(cookEnd.requested),cookStove);
@@ -386,29 +386,29 @@ bool UpdateCookEnd(const Snapshot& s) {
 void AutoCookTick(const Snapshot& s) {
     bool refresh=autoCookRefresh.exchange(false);
     if(cookApi.ready&&!cookApi.failed&&menuVisible&&s.heartbeat>=cookCatalogNext) refresh=true;
-    if(cookEnd.owned&&!autoCookEnabled&&!cookEnd.stopping) StopAutoCook("Stopped / 已停止");
+    if(cookEnd.owned&&!autoCookEnabled&&!cookEnd.stopping) StopAutoCook("Stopped / đã dừng");
     if(!autoCookEnabled&&!refresh&&cookProgress.pending.empty()&&!cookEnd.stopping) { cookRunning=false; return; }
     if(!s.playerReady) {
-        if(cookRunning) StopAutoCook("Player unavailable / 角色不可用，已停止");
+        if(cookRunning) StopAutoCook("Player unavailable / nhân vật không khả dụng, đã dừng");
         if(refresh) autoCookRefresh=true;
         return;
     }
-    if(!InitAutoCook()) { StopAutoCook("Cooking interface unavailable; see log / 烹饪接口不可用，请查看日志"); return; }
+    if(!InitAutoCook()) { StopAutoCook("Cooking interface unavailable; see log / giao diện nấu không khả dụng, xem log"); return; }
     Ptr scene{};
     if(!TryInvokeObject(collectApi.manager,nullptr,nullptr,scene)||!scene) {
-        CookStatus("Waiting for scene / 等待场景就绪"); return;
+        CookStatus("Waiting for scene / chờ cảnh sẵn sàng"); return;
     }
     if(cookPlayer&&(cookPlayer!=s.playerGuid||cookSerial!=s.playerSerial||cookScene!=reinterpret_cast<uintptr_t>(scene))) {
         cookProgress.pending.clear(); cookProgress.reward=0; cookPlayer=0; cookEnd={};
-        StopAutoCook("World changed / 场景或角色变化，已停止"); return;
+        StopAutoCook("World changed / cảnh hoặc nhân vật thay đổi, đã dừng"); return;
     }
     // Teardown does not depend on the bag/catalog still being readable or Iris being hidden.
     if(UpdateCookEnd(s)) return;
     std::vector<CookStack> bag;
-    if(!ReadCookBag(bag)) { StopAutoCook("Cannot read ingredients / 原料读取失败"); return; }
+    if(!ReadCookBag(bag)) { StopAutoCook("Cannot read ingredients / không đọc được nguyên liệu"); return; }
     auto settings=autoCook.Settings();
     if(refresh||s.heartbeat>=cookCatalogNext) {
-        if(!RefreshCookCatalog()) { StopAutoCook("Cannot read learned recipes / 已解锁菜谱读取失败"); return; }
+        if(!RefreshCookCatalog()) { StopAutoCook("Cannot read learned recipes / không đọc được công thức đã mở khóa"); return; }
         cookCatalogNext=s.heartbeat+2000;
     }
     std::vector<CookReply> replies; std::vector<CookDispatch> dispatches;
@@ -425,21 +425,21 @@ void AutoCookTick(const Snapshot& s) {
         }
         if(r.code) {
             cookProgress.pending.clear(); cookProgress.reward=0;
-            StopAutoCook("Game rejected cooking / 游戏拒绝烹饪，错误码 "+std::to_string(r.code)); return;
+            StopAutoCook("Game rejected cooking / game từ chối nấu, mã lỗi "+std::to_string(r.code)); return;
         }
         bool accepted=cookProgress.Accept(r.stove,r.uses,r.item,r.count);
         Log("[AUTO-COOK] matching reply accepted=%d reward=%u",int(accepted),cookProgress.reward);
     }
     if(cookProgress.Confirm(bag)) {
-        CookStatus("Cooking confirmed / 烹饪成功");
+        CookStatus("Cooking confirmed / nấu thành công");
         Log("[AUTO-COOK] confirmed %u/%u",cookProgress.completed,cookProgress.target);
         // Let queued native phase/UI callbacks run before starting the next portion.
         cookNext=s.heartbeat+150;
     }
     if(!cookProgress.pending.empty()) {
-        CookStatus(cookProgress.reward?"Cooking succeeded; waiting for stock update / 烹饪已成功，等待原料库存同步":
-            cookRequestObserved?"Waiting for game cooking result / 游戏已进入发送流程，等待烹饪结果":
-            "Waiting for game's cooking flow to start / 等待游戏烹饪流程启动");
+        CookStatus(cookProgress.reward?"Cooking succeeded; waiting for stock update / nấu thành công, chờ đồng bộ tồn kho":
+            cookRequestObserved?"Waiting for game cooking result / game đã vào luồng gửi, chờ kết quả nấu":
+            "Waiting for game's cooking flow to start / chờ luồng nấu của game bắt đầu");
         if(s.heartbeat>=cookWaitLog) {
             cookWaitLog=s.heartbeat+15000;
             Log("[AUTO-COOK] pending recipe=%u elapsed=%llu path=%d reward=%u consumed=%d",cookRun.recipe,
@@ -459,12 +459,12 @@ void AutoCookTick(const Snapshot& s) {
         Log("[AUTO-COOK] start recipe=%u target=%u",cookRun.recipe,cookRun.target);
     }
     if(cookProgress.completed>=cookProgress.target) {
-        StopAutoCook("Target reached / 已达到目标数量"); UpdateCookEnd(s); return;
+        StopAutoCook("Target reached / đã đạt số lượng mục tiêu"); UpdateCookEnd(s); return;
     }
     if(s.heartbeat<cookNext) return; cookNext=s.heartbeat+150;
     uint64_t moduleGuid{},stove{}; EspEntity entity{},tableTarget{};
     if(!TryInvokeValue(cookApi.stove,nullptr,nullptr,moduleGuid)) {
-        CookStatus("Cannot read active cookware / 当前交互厨具读取失败"); return;
+        CookStatus("Cannot read active cookware / không đọc được dụng cụ nấu hiện tại"); return;
     }
     bool moduleValid{},tableValid{},session{};
     if(moduleGuid) {
@@ -481,61 +481,61 @@ void AutoCookTick(const Snapshot& s) {
         " table="+std::to_string(tableRead?EspGuid(tableTarget):0)+" valid="+std::to_string(tableValid)+
         " session="+(sessionRead?std::to_string(session):"unavailable")+" resolved="+std::to_string(stove);
     if(context!=cookLastContextLog) { Log("[AUTO-COOK] context %s",context.c_str()); cookLastContextLog=std::move(context); }
-    if(!stove) { CookStatus("Cooking context unavailable; reopen cooking screen / 未识别到有效烹饪上下文，请重新进入烹饪界面"); return; }
+    if(!stove) { CookStatus("Cooking context unavailable; reopen cooking screen / không nhận diện được ngữ cảnh nấu hợp lệ, hãy vào lại giao diện nấu"); return; }
     if(!moduleGuid) entity=tableTarget;
-    if(cookStove&&stove!=cookStove) { StopAutoCook("Stove changed / 灶台变化，已停止"); return; }
+    if(cookStove&&stove!=cookStove) { StopAutoCook("Stove changed / bếp đã thay đổi, đã dừng"); return; }
     Vec3 pos{}; Ptr posArgs[]={entity.data()};
     if(!TryInvokeValue(positionGet,nullptr,posArgs,pos)||!ValidPosition(pos)) {
-        CookStatus("Cannot read cookware position / 当前厨具位置读取失败"); return;
+        CookStatus("Cannot read cookware position / không đọc được vị trí dụng cụ nấu"); return;
     }
     float dx=pos.x-s.position.x,dy=pos.y-s.position.y,dz=pos.z-s.position.z;
-    if(dx*dx+dy*dy+dz*dz>25.f) { CookStatus("Move closer to the stove / 请靠近灶台"); return; }
+    if(dx*dx+dy*dy+dz*dz>25.f) { CookStatus("Move closer to the stove / hãy lại gần bếp"); return; }
     if(cookStove!=stove) Log("[AUTO-COOK] active stove=%llu distance=%.2f",stove,sqrtf(dx*dx+dy*dy+dz*dz));
     cookStove=stove;
     auto view=autoCook.Read();
     if(std::none_of(view.recipes.begin(),view.recipes.end(),[&](const auto& o){return o.id==cookRun.recipe;})) {
-        StopAutoCook("Select a learned recipe / 请选择已解锁菜谱"); return;
+        StopAutoCook("Select a learned recipe / hãy chọn công thức đã mở khóa"); return;
     }
     unsigned ware{}; Ptr wa[]={&stove};
     if(!TryInvokeValue(cookApi.wareId,nullptr,wa,ware)) {
-        CookStatus("Cannot read cooking method / 当前烹饪方式读取失败"); return;
+        CookStatus("Cannot read cooking method / không đọc được cách nấu hiện tại"); return;
     }
-    if(!ware) { CookStatus("Waiting for cookware on the current table / 等待当前烹饪台的厨具就绪"); return; }
+    if(!ware) { CookStatus("Waiting for cookware on the current table / chờ dụng cụ nấu trên bàn hiện tại"); return; }
     // Diagnose read-only prerequisites even with Iris visible. Only mutations pause.
-    if(menuVisible||!CollectForeground()) { CookStatus("Ready; hide Iris and focus game / 已就绪，隐藏 Iris 菜单并回到游戏后继续"); return; }
-    if(cookSwitchSent&&ware!=cookRun.ware) { CookStatus("Waiting for cookware switch / 等待切换烹饪方式"); return; }
+    if(menuVisible||!CollectForeground()) { CookStatus("Ready; hide Iris and focus game / sẵn sàng, ẩn Iris và quay lại game để tiếp tục"); return; }
+    if(cookSwitchSent&&ware!=cookRun.ware) { CookStatus("Waiting for cookware switch / chờ chuyển cách nấu"); return; }
     std::vector<CookUse> uses;
     if(!PrepareCookRecipe(cookRun.recipe,bag,cookRun.ware,uses)) {
-        StopAutoCook("Cannot prepare recipe / 菜谱配料读取失败，请查看日志"); return;
+        StopAutoCook("Cannot prepare recipe / đọc nguyên liệu công thức thất bại, xem log"); return;
     }
-    if(uses.empty()) { StopAutoCook("Not enough unlocked ingredients for recipe / 菜谱所需未锁定原料不足，已停止"); return; }
+    if(uses.empty()) { StopAutoCook("Not enough unlocked ingredients for recipe / thiếu nguyên liệu chưa khóa cho công thức, đã dừng"); return; }
     Ptr net{}; bool blocked=true;
     // PreCheck returns true when sending is blocked (as in the native cooking sender).
     if(!TryInvokeObject(cookApi.netInstance,nullptr,nullptr,net)||!net||
-        !TryInvokeValue(cookApi.precheck,net,nullptr,blocked)||blocked) { CookStatus("Waiting for connection / 等待网络就绪"); return; }
+        !TryInvokeValue(cookApi.precheck,net,nullptr,blocked)||blocked) { CookStatus("Waiting for connection / chờ mạng sẵn sàng"); return; }
     if(ware!=cookRun.ware) {
         if(!cookSwitchSent) {
             Log("[AUTO-COOK] switching cookware current=%u wanted=%u stove=%llu",ware,cookRun.ware,stove);
             // The legacy ChooseCookWare(id) also depends on the cached CookManager
             // table. Route the normal game's switch API to the verified active GUID.
             Ptr args[]={net,&stove,&cookRun.ware,nullptr}; bool sent{};
-            if(!TryInvokeValue(cookApi.chooseWare,nullptr,args,sent)) { StopAutoCook("Cookware switch failed / 切换厨具失败"); return; }
-            if(!sent) { CookStatus("Cookware switch deferred by game / 游戏暂未执行厨具切换，等待重试"); return; }
+            if(!TryInvokeValue(cookApi.chooseWare,nullptr,args,sent)) { StopAutoCook("Cookware switch failed / chuyển dụng cụ nấu thất bại"); return; }
+            if(!sent) { CookStatus("Cookware switch deferred by game / game tạm hoãn chuyển dụng cụ nấu, chờ thử lại"); return; }
             // True only means the wrapper ran; wait for the observed config below.
             cookSwitchSent=true;
         }
-        CookStatus("Waiting for cookware switch / 等待切换烹饪方式"); return;
+        CookStatus("Waiting for cookware switch / chờ chuyển cách nấu"); return;
     }
     Ptr ingredientList{};
-    if(!CookGuidList(uses,ingredientList)) { StopAutoCook("Cannot prepare native ingredient list / 游戏配料列表创建失败"); return; }
+    if(!CookGuidList(uses,ingredientList)) { StopAutoCook("Cannot prepare native ingredient list / tạo danh sách nguyên liệu native thất bại"); return; }
     if(!autoCookEnabled||!cookProgress.Begin(s.heartbeat,stove,uses)) return;
     cookEnd.Started();
     cookRequestObserved=false; cookWaitLog=s.heartbeat+5000;
     if(!StartNativeCook(s.playerGuid,stove,cookRun.recipe,ingredientList)) {
-        StopAutoCook("Submit failed; waiting to avoid duplicate consumption / 提交异常，保留等待以避免重复消耗"); return;
+        StopAutoCook("Submit failed; waiting to avoid duplicate consumption / gửi lỗi, giữ chờ để tránh tiêu hao trùng"); return;
     }
     Log("[AUTO-COOK] native start invoked stove=%llu recipe=%u ware=%u stacks=%zu progress=%u/%u",stove,cookRun.recipe,cookRun.ware,uses.size(),cookProgress.completed,cookProgress.target);
-    CookStatus("Waiting for game's cooking flow to start / 等待游戏烹饪流程启动");
+    CookStatus("Waiting for game's cooking flow to start / chờ luồng nấu của game bắt đầu");
 }
 unsigned GuardAutoCook(const Snapshot& s) {
     __try { AutoCookTick(s); return 0; }
@@ -543,13 +543,13 @@ unsigned GuardAutoCook(const Snapshot& s) {
 }
 void UpdateAutoCook(const Snapshot& s) {
     if(unsigned code=cookNativeFault.exchange(0)) {
-        cookApi.failed=true; StopAutoCook("Cooking reply fault; restart required / 烹饪回包异常，请重启游戏");
+        cookApi.failed=true; StopAutoCook("Cooking reply fault; restart required / phản hồi nấu lỗi, cần khởi động lại game");
         Log("[AUTO-COOK] reply fault %08X",code); return;
     }
     if(cookApi.failed) return;
     if(unsigned code=GuardAutoCook(s)) {
         cookApi.failed=true; autoCookEnabled=false;
-        StopAutoCook("Cooking native fault; see log / 烹饪接口异常，请查看日志");
+        StopAutoCook("Cooking native fault; see log / lỗi native khi nấu, xem log");
         Log("[AUTO-COOK] native fault %08X",code);
     }
 }

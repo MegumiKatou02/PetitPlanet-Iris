@@ -10,7 +10,7 @@ void LoadPreferences() {
     preferencesLoaded = true;
     preferencesPath = ui::MenuPreferencesPath();
     if (!ui::ReadMenuPreferences(preferencesPath, preferences)) return;
-    ui::language = preferences.english ? ui::Language::English : ui::Language::Chinese;
+    ui::language = preferences.english ? ui::Language::English : ui::Language::Vietnamese;
     esp.Configure(preferences.esp);
     preferences.nearby.enabled = preferences.collecting && preferences.collectionMode == 1;
     collection.Configure(preferences.nearby);
@@ -59,7 +59,7 @@ void Remember(Value& preference, const Value& value) {
     preferencesDirty = true;
 }
 std::string HotkeyName(unsigned vk) {
-    if(!vk) return T("未绑定","Unbound");
+    if(!vk) return T("Chưa gán","Unbound");
     if(vk>=0x30&&vk<=0x39) return std::string(1,char(vk));
     if(vk>=0x41&&vk<=0x5A) return std::string(1,char(vk));
     if(vk>=VK_F1&&vk<=VK_F24) return "F"+std::to_string(vk-VK_F1+1);
@@ -130,33 +130,6 @@ void Card(const char* id,const char* zh,const char* en) {
     ImGui::TextColored(Accent,"%s",T(zh,en));
 }
 void EndCard() { ImGui::EndChild(); }
-void DrawFreeSoftwareNotice() {
-    constexpr const char* discord="https://discord.gg/HU2K6r7pH7";
-    constexpr const char* github="https://github.com/thunderpub/PetitPlanet-Iris";
-    static bool openFailed=false;
-    auto open=[&](const char* url) {
-        auto launcher=ImGui::GetPlatformIO().Platform_OpenInShellFn;
-        openFailed=!launcher||!launcher(ImGui::GetCurrentContext(),url);
-    };
-    ImGui::PushStyleColor(ImGuiCol_ChildBg,ui::Rgb(0x38291F));
-    ImGui::PushStyleColor(ImGuiCol_Border,Attention);
-    ImGui::BeginChild("free-software-notice",ImVec2(0,0),
-        ImGuiChildFlags_Borders|ImGuiChildFlags_AutoResizeY|ImGuiChildFlags_AlwaysUseWindowPadding);
-    ImGui::PushStyleColor(ImGuiCol_Text,ui::Rgb(0xFFD79A));
-    ImGui::PushTextWrapPos();
-    ImGui::TextUnformatted(T("这是免费软件，如果你购买则是被骗了",
-        "This software is free. If you paid for it, you were scammed."));
-    ImGui::PopTextWrapPos(); ImGui::PopStyleColor();
-    ImGui::PushTextWrapPos(); ImGui::TextUnformatted(discord); ImGui::PopTextWrapPos();
-    float width=(ImGui::GetContentRegionAvail().x-ImGui::GetStyle().ItemSpacing.x)/2;
-    if(ImGui::Button(T("打开 Discord###open-discord","Open Discord###open-discord"),ImVec2(width,0))) open(discord);
-    Hint(discord,discord);
-    ImGui::SameLine();
-    if(ImGui::Button(T("打开 GitHub###open-github","Open GitHub###open-github"),ImVec2(width,0))) open(github);
-    Hint(github,github);
-    if(openFailed) Note("无法打开浏览器，请手动打开按钮提示中的链接。","Could not open your browser. Open the URL shown in the button tooltip manually.");
-    ImGui::EndChild(); ImGui::PopStyleColor(2);
-}
 bool Button(const char* id,const char* zh,const char* en,bool primary=false,ImVec2 size=ImVec2(0,0)) {
     if(primary) {
         ImGui::PushStyleColor(ImGuiCol_Button,Primary);
@@ -185,140 +158,144 @@ bool Toggle(const char* id,const char* zh,const char* en,bool& value) {
     ImGui::PopID(); return pressed;
 }
 void DrawGeneral(const Snapshot& s,bool alive) {
-    Card("unstuck","快捷操作","Quick actions");
+    Card("unstuck","Thao tác nhanh","Quick actions");
     static ULONGLONG nextUnstuckClick{};
     static bool unstuckQueueFull=false;
     auto now=GetTickCount64();
     ImGui::BeginDisabled(!s.runtimeReady||!s.unstuckReady||!alive||now<s.unstuckNext||now<nextUnstuckClick);
-    if(Button("unstuck-now","一键脱离卡死","Unstuck",true,ImVec2(-1,0))) {
+    if(Button("unstuck-now","Thoát kẹt nhanh","Unstuck",true,ImVec2(-1,0))) {
         Command command; command.action=Action::Unstuck;
         command.playerGuid=s.playerGuid; command.playerSerial=s.playerSerial;
         unstuckQueueFull=!state.Push(command);
         if(!unstuckQueueFull) nextUnstuckClick=now+1000;
     }
     ImGui::EndDisabled();
-    Note("调用游戏自带脱困功能，遵循游戏冷却限制。","Uses the game's built-in recovery and cooldown.");
-    if(!s.unstuckAvailable) Note("脱困接口尚未就绪。","Recovery is not available yet.");
-    else if(!s.unstuckReady) Note("角色加载完成后可使用。","Available once your character has loaded.");
-    if(unstuckQueueFull) Note("操作队列已满，请稍后再试。","Action queue is full; try again shortly.");
+    Note("Dùng chức năng giải cứu sẵn có của game, tuân theo thời gian hồi.","Uses the game's built-in recovery and cooldown.");
+    if(!s.unstuckAvailable) Note("Chức năng giải cứu chưa sẵn sàng.","Recovery is not available yet.");
+    else if(!s.unstuckReady) Note("Dùng được sau khi nhân vật tải xong.","Available once your character has loaded.");
+    if(unstuckQueueFull) Note("Hàng đợi thao tác đã đầy, thử lại sau.","Action queue is full; try again shortly.");
     switch(s.unstuckResult) {
-    case UnstuckResult::Requested: Note("脱困请求已提交，请等待游戏处理。","Recovery requested; waiting for the game."); break;
-    case UnstuckResult::Rejected: Note("游戏未接受脱困请求，可能处于冷却或当前状态不允许。","The game declined recovery; it may be on cooldown or unavailable in this state."); break;
-    case UnstuckResult::Failed: Note("脱困调用失败，请查看日志。","Recovery call failed; see the log."); break;
-    case UnstuckResult::Cooldown: Note("请勿连续点击，稍后再试。","Please wait before trying again."); break;
-    case UnstuckResult::Cancelled: Note("角色状态已变化或操作已过期，请重新点击。","Character changed or the action expired; click again."); break;
+    case UnstuckResult::Requested: Note("Đã gửi yêu cầu giải cứu, chờ game xử lý.","Recovery requested; waiting for the game."); break;
+    case UnstuckResult::Rejected: Note("Game không chấp nhận yêu cầu giải cứu; có thể đang hồi hoặc trạng thái hiện tại không cho phép.","The game declined recovery; it may be on cooldown or unavailable in this state."); break;
+    case UnstuckResult::Failed: Note("Gọi giải cứu thất bại, hãy xem log.","Recovery call failed; see the log."); break;
+    case UnstuckResult::Cooldown: Note("Đừng bấm liên tục, thử lại sau.","Please wait before trying again."); break;
+    case UnstuckResult::Cancelled: Note("Trạng thái nhân vật đã đổi hoặc thao tác đã hết hạn, hãy bấm lại.","Character changed or the action expired; click again."); break;
     default: break;
     }
     EndCard();
-    Card("performance","性能","Performance");
+    Card("performance","Hiệu năng","Performance");
     bool unlock=s.fpsRequested||restoreFpsPreference;
     ImGui::BeginDisabled(!s.runtimeReady||!s.fpsAvailable||!alive);
-    if(Toggle("unlock","解除帧率上限","Unlock frame rate",unlock) &&
+    if(Toggle("unlock","Bỏ giới hạn FPS","Unlock frame rate",unlock) &&
         state.Push({unlock?Action::UnlockFps:Action::RestoreFps})) {
         restoreFpsPreference=false;
         Remember(preferences.unlockFps,unlock);
     }
-    ImGui::EndDisabled(); Hint("关闭后恢复游戏原有帧率设置。","Turn off to restore the game's original frame limit.");
+    ImGui::EndDisabled(); Hint("Tắt để khôi phục giới hạn FPS gốc của game.","Turn off to restore the game's original frame limit.");
     bool showFps=preferences.showFpsIndicator;
-    if(Toggle("fps-indicator","显示 FPS 指示器","Show FPS indicator",showFps))
+    if(Toggle("fps-indicator","Hiện chỉ báo FPS","Show FPS indicator",showFps))
         Remember(preferences.showFpsIndicator,showFps);
+    bool showIndicator=preferences.showAutomationIndicator;
+    if(Toggle("automation-indicator","Hiện trạng thái và phím tắt tự động góc trên trái","Show automation status and hotkey in HUD",showIndicator))
+        Remember(preferences.showAutomationIndicator,showIndicator);
+    Hint("Chỉ điều khiển hiển thị góc trên trái; phím tắt tự động vẫn hoạt động.","Controls the top-left HUD hint only; the automation hotkey remains active.");
     EndCard();
-    Card("time","时间缩放","Time scale");
+    Card("time","Tốc độ thời gian","Time scale");
     float requested=preferences.scale;
     ImGui::BeginDisabled(!s.runtimeReady||!alive);
     ImGui::SetNextItemWidth(-1);
     if(ImGui::SliderFloat("##time-value",&requested,0,10,"%.2f x",ImGuiSliderFlags_AlwaysClamp)&&ValidScale(requested))
         Remember(preferences.scale,requested);
     float w=(ImGui::GetContentRegionAvail().x-30)/4;
-    if(Button("apply-scale","应用","Apply",true,ImVec2(w,0))) state.Push({Action::SetScale,requested});
-    ImGui::SameLine(); if(Button("pause-scale","暂停","Pause",false,ImVec2(w,0))) state.Push({Action::SetScale,0.f});
-    ImGui::SameLine(); if(Button("normal-scale","正常速度","Normal",false,ImVec2(w,0))) { Remember(preferences.scale,1.f); state.Push({Action::SetScale,1.f}); }
-    ImGui::SameLine(); if(Button("restore-scale","恢复","Restore",false,ImVec2(w,0))) state.Push({Action::RestoreScale});
+    if(Button("apply-scale","Áp dụng","Apply",true,ImVec2(w,0))) state.Push({Action::SetScale,requested});
+    ImGui::SameLine(); if(Button("pause-scale","Tạm dừng","Pause",false,ImVec2(w,0))) state.Push({Action::SetScale,0.f});
+    ImGui::SameLine(); if(Button("normal-scale","Tốc độ thường","Normal",false,ImVec2(w,0))) { Remember(preferences.scale,1.f); state.Push({Action::SetScale,1.f}); }
+    ImGui::SameLine(); if(Button("restore-scale","Khôi phục","Restore",false,ImVec2(w,0))) state.Push({Action::RestoreScale});
     ImGui::EndDisabled(); EndCard();
-    Card("position","坐标传送。","Teleport");
-    ImGui::TextDisabled(T("当前位置   %.2f / %.2f / %.2f","Current position   %.2f / %.2f / %.2f"),s.position.x,s.position.y,s.position.z);
+    Card("position","Dịch chuyển tọa độ","Teleport");
+    ImGui::TextDisabled(T("Vị trí hiện tại   %.2f / %.2f / %.2f","Current position   %.2f / %.2f / %.2f"),s.position.x,s.position.y,s.position.z);
     Vec3 target=preferences.target;
     auto send=[&](Action action) { Command c; c.action=action; c.position=target; c.playerGuid=s.playerGuid; c.playerSerial=s.playerSerial; state.Push(c); };
     ImGui::BeginDisabled(!s.runtimeReady||!s.playerReady||!alive);
     ImGui::SetNextItemWidth(-1); ImGui::InputFloat3("##coordinates",&target.x,"%.3f");
     w=(ImGui::GetContentRegionAvail().x-20)/3;
-    if(Button("current-position","读取当前位置","Use current",false,ImVec2(w,0))) target=s.position;
+    if(Button("current-position","Lấy vị trí hiện tại","Use current",false,ImVec2(w,0))) target=s.position;
     if(ValidPosition(target)) {
         Remember(preferences.target.x,target.x);
         Remember(preferences.target.y,target.y);
         Remember(preferences.target.z,target.z);
     }
-    ImGui::SameLine(); if(Button("save-position","保存位置","Save position",false,ImVec2(w,0))) send(Action::SavePosition);
+    ImGui::SameLine(); if(Button("save-position","Lưu vị trí","Save position",false,ImVec2(w,0))) send(Action::SavePosition);
     ImGui::SameLine(); ImGui::BeginDisabled(!s.hasSaved);
-    if(Button("return-position","返回保存位置","Return",false,ImVec2(w,0))) send(Action::ReturnPosition);
+    if(Button("return-position","Về vị trí đã lưu","Return",false,ImVec2(w,0))) send(Action::ReturnPosition);
     ImGui::EndDisabled(); ImGui::BeginDisabled(!ValidPosition(target));
-    if(Button("teleport","传送到目标位置","Teleport",true,ImVec2(-1,0))) send(Action::Teleport);
+    if(Button("teleport","Dịch chuyển tới vị trí mục tiêu","Teleport",true,ImVec2(-1,0))) send(Action::Teleport);
     ImGui::EndDisabled(); ImGui::EndDisabled();
-    if(!s.playerReady) Note("进入游戏世界后可使用传送。","Enter the game world to use teleport.");
+    if(!s.playerReady) Note("Vào thế giới game để dùng dịch chuyển.","Enter the game world to use teleport.");
     EndCard();
-    Card("hotkey","菜单热键","Menu hotkey");
+    Card("hotkey","Phím tắt menu","Menu hotkey");
     char hotkeyLine[64]{};
-    sprintf_s(hotkeyLine,"%s: %s",T("当前热键","Current hotkey"),HotkeyName(menuHotkey.load()).c_str());
+    sprintf_s(hotkeyLine,"%s: %s",T("Phím tắt hiện tại","Current hotkey"),HotkeyName(menuHotkey.load()).c_str());
     ImGui::TextDisabled("%s",hotkeyLine);
-    if(menuHotkeyCapturing.load()) Note("请按下要绑定的按键（Esc 取消）。","Press the key to bind (Esc cancels).");
-    else if(Button("hotkey-set","修改热键","Change hotkey",false,ImVec2(-1,0))) {
+    if(menuHotkeyCapturing.load()) Note("Nhấn phím cần gán (Esc để hủy).","Press the key to bind (Esc cancels).");
+    else if(Button("hotkey-set","Đổi phím tắt","Change hotkey",false,ImVec2(-1,0))) {
         autoDropHotkeyCapturing=false; automationHotkeyCapturing=false; menuHotkeyCapturing=true; menuHotkeyError=false;
     }
-    if(menuHotkeyError) Note("该按键已被其他功能使用，请选择其他按键。","This key is bound to another feature; choose another key.");
-    Hint("用于打开/关闭本菜单，会保存到设置文件。","Toggles this menu; saved to the settings file.");
+    if(menuHotkeyError) Note("Phím này đã được tính năng khác dùng, chọn phím khác.","This key is bound to another feature; choose another key.");
+    Hint("Mở/đóng menu này, được lưu vào file cài đặt.","Toggles this menu; saved to the settings file.");
     EndCard();
-    Card("loadlimit","无视负荷上限","Ignore load limit");
+    Card("loadlimit","Bỏ qua giới hạn tải","Ignore load limit");
     bool limitOn=ignoreLoadLimit.load();
-    if(Toggle("loadlimit-on","启用绕过","Enable bypass",limitOn)) { ignoreLoadLimit=limitOn; Remember(preferences.ignoreLoadLimit,limitOn); }
+    if(Toggle("loadlimit-on","Bật bỏ qua","Enable bypass",limitOn)) { ignoreLoadLimit=limitOn; Remember(preferences.ignoreLoadLimit,limitOn); }
     auto limitStatus=loadLimit.Status();
-    if(!limitStatus.error.empty()) Note("挂载失败，详见日志。","Hook installation failed; see the log.");
-    else if(!limitStatus.attempted) ImGui::TextDisabled("%s",T("开启后生效。","Takes effect when enabled."));
+    if(!limitStatus.error.empty()) Note("Cài hook thất bại, xem log.","Hook installation failed; see the log.");
+    else if(!limitStatus.attempted) ImGui::TextDisabled("%s",T("Có hiệu lực khi bật.","Takes effect when enabled."));
     else {
-        ImGui::TextDisabled("%s %u   %s %u",T("已挂钩检查","Hooked checks"),limitStatus.hooks,
-            T("已放行","Forced results"),limitStatus.rewrites);
+        ImGui::TextDisabled("%s %u   %s %u",T("Kiểm tra đã hook","Hooked checks"),limitStatus.hooks,
+            T("Đã cho qua","Forced results"),limitStatus.rewrites);
     }
-    Hint("绕过种植 / 装饰 / 蓝图的客户端负荷检查；服务端若仍校验则该请求可能被拒绝。",
+    Hint("Bỏ qua kiểm tra tải phía client khi trồng / trang trí / đặt bản vẽ; nếu server vẫn kiểm tra thì yêu cầu có thể bị từ chối.",
          "Bypasses the client load checks for planting, decoration and blueprint placement.");
     EndCard();
 }
 void DrawEspPage() {
     auto settings=esp.Settings(); bool changed=false;
-    Card("esp-categories","显示目标","Visible targets");
-    const char* zh[]={"其他玩家","NPC","采集物","掉落物","其他互动物","树木","未浇水花苞"};
+    Card("esp-categories","Mục tiêu hiển thị","Visible targets");
+    const char* vi[]={"Người chơi khác","NPC","Vật thu thập","Vật rơi","Vật thể khác","Cây","Nụ hoa chưa tưới"};
     const char* en[]={"Other players","NPCs","Collectables","Dropped items","Other objects","Trees","Unwatered flower buds"};
     if(ImGui::BeginTable("categories",2,ImGuiTableFlags_SizingStretchSame)) {
         for(unsigned i=0;i<EspKindCount;++i) {
             ImGui::TableNextColumn(); ImGui::PushID(int(i));
             bool enabled=EspEnabled(settings.mask,static_cast<EspKind>(i));
-            if(Check("category",zh[i],en[i],enabled)) { settings.mask=enabled?settings.mask|EspBit(static_cast<EspKind>(i)):settings.mask&~EspBit(static_cast<EspKind>(i)); changed=true; }
+            if(Check("category",vi[i],en[i],enabled)) { settings.mask=enabled?settings.mask|EspBit(static_cast<EspKind>(i)):settings.mask&~EspBit(static_cast<EspKind>(i)); changed=true; }
             ImGui::PopID();
         }
         ImGui::EndTable();
     }
-    if(Button("hide-esp","全部隐藏","Hide all")) { settings.mask=0; changed=true; }
+    if(Button("hide-esp","Ẩn tất cả","Hide all")) { settings.mask=0; changed=true; }
     EndCard();
-    Card("esp-style","标记样式","Marker style");
-    changed|=Check("names","显示名称","Show names",settings.names); ImGui::SameLine();
-    changed|=Check("distance","显示距离","Show distance",settings.distances);
-    ImGui::TextUnformatted(T("显示范围","Display range")); ImGui::SetNextItemWidth(-1);
+    Card("esp-style","Kiểu đánh dấu","Marker style");
+    changed|=Check("names","Hiện tên","Show names",settings.names); ImGui::SameLine();
+    changed|=Check("distance","Hiện khoảng cách","Show distance",settings.distances);
+    ImGui::TextUnformatted(T("Phạm vi hiển thị","Display range")); ImGui::SetNextItemWidth(-1);
     changed|=ImGui::SliderFloat("##esp-range",&settings.maxDistance,25,1000,"%.0f m",ImGuiSliderFlags_AlwaysClamp);
-    ImGui::TextUnformatted(T("标记高度","Marker height")); ImGui::SetNextItemWidth(-1);
+    ImGui::TextUnformatted(T("Độ cao đánh dấu","Marker height")); ImGui::SetNextItemWidth(-1);
     changed|=ImGui::SliderFloat("##esp-height",&settings.anchorHeight,-2,3,"%.2f m",ImGuiSliderFlags_AlwaysClamp);
-    Hint("调整文字相对目标的位置。默认值为 0。","Adjust the marker offset. Default: 0.");
+    Hint("Điều chỉnh vị trí chữ so với mục tiêu. Mặc định: 0.","Adjust the marker offset. Default: 0.");
     EndCard();
-    Card("card-probe","卡牌 ESP","Card ESP");
+    Card("card-probe","ESP thẻ bài","Card ESP");
     bool probe=cardProbeEnabled.load();
-    if(Toggle("card-probe-enabled","显示对手已知手牌","Show known opponent cards",probe)) {
+    if(Toggle("card-probe-enabled","Hiện bài trên tay đối thủ đã biết","Show known opponent cards",probe)) {
         cardProbeEnabled=probe; ++cardEspEpoch; WriteCardEsp({}); Remember(preferences.cardEsp,probe);
     }
-    Note("请在开局前开启；右侧显示已同步牌面和未知张数。开关自动保存。",
+    Note("Bật trước khi chia bài; bên phải hiện các lá đã đồng bộ và số lá chưa biết. Công tắc tự lưu.",
         "Enable before dealing. The right overlay shows received cards and unknown counts. Toggle is saved.");
-    Note("未收到的牌保持未知；不能保证开局手牌全部同步。",
+    Note("Lá chưa nhận vẫn là chưa biết; không đảm bảo đồng bộ đủ bài đầu ván.",
         "Cards not received remain unknown. Initial hands may not be fully synchronized.");
     if(probe) {
-        ImGui::Text(T("同步次数：%u；含对手新增牌ID的事件：%u","Syncs: %u; events with opponent added-card IDs: %u"),cardProbeSamples.load(),cardProbeOtherEvents.load());
-        if(cardProbeState==2) Note("卡牌接口不可用，请查看日志。","Card interface unavailable; see log.");
-        else if(cardProbeState==1) Note("卡牌 ESP 已就绪。","Card ESP is ready.");
+        ImGui::Text(T("Số lần đồng bộ: %u; sự kiện có ID thẻ mới của đối thủ: %u","Syncs: %u; events with opponent added-card IDs: %u"),cardProbeSamples.load(),cardProbeOtherEvents.load());
+        if(cardProbeState==2) Note("Giao diện thẻ bài không khả dụng, hãy xem log.","Card interface unavailable; see log.");
+        else if(cardProbeState==1) Note("ESP thẻ bài đã sẵn sàng.","Card ESP is ready.");
     }
     EndCard();
     if(changed) {
@@ -326,67 +303,63 @@ void DrawEspPage() {
         preferences.esp=esp.Settings();
         preferencesDirty=true;
     }
-    if(settings.mask&&!esp.Read().available) Note("透视暂不可用，请查看日志。","ESP is unavailable. See the log for details.");
+    if(settings.mask&&!esp.Read().available) Note("ESP tạm thời không khả dụng, hãy xem log.","ESP is unavailable. See the log for details.");
 }
 const char* CollectionLabel(CollectKind kind) {
     switch(kind) {
-    case CollectKind::Flower:return T("花朵","Flowers");
-    case CollectKind::Crop:return T("作物","Crops");
-    case CollectKind::Dew:return T("露水","Dew");
-    case CollectKind::Material:return T("资源与掉落物","Resources & drops");
-    case CollectKind::Tree:return T("砍树 / 挖矿（镐斧）","Chop trees / mine ore (axe)");
-    case CollectKind::Beach:return T("赶海生物","Beach creatures");
-    case CollectKind::Insect:return T("昆虫","Insects");
-    case CollectKind::Water:return T("自动浇水（花苞）","Water flower buds");
-    default:return T("鱼类（实验性）","Fish (experimental)");
+    case CollectKind::Flower:return T("Hoa","Flowers");
+    case CollectKind::Crop:return T("Cây trồng","Crops");
+    case CollectKind::Dew:return T("Sương","Dew");
+    case CollectKind::Material:return T("Tài nguyên & vật rơi","Resources & drops");
+    case CollectKind::Tree:return T("Chặt cây / đào quặng (rìu cuốc)","Chop trees / mine ore (axe)");
+    case CollectKind::Beach:return T("Sinh vật bãi biển","Beach creatures");
+    case CollectKind::Insect:return T("Côn trùng","Insects");
+    case CollectKind::Water:return T("Tưới nước (nụ hoa)","Water flower buds");
+    default:return T("Cá (thử nghiệm)","Fish (experimental)");
     }
 }
 void DrawCollectionPage() {
     auto settings=collection.Settings();
     int mode=int(preferences.collectionMode);
     if(farPickupEnabled) mode=0; else if(settings.enabled) mode=1;
-    Card("collect-main","自动化","Automation");
+    Card("collect-main","Tự động","Automation");
     bool enabled=mode==0?farPickupEnabled.load():settings.enabled;
-    if(Toggle("collect-enabled","开启自动化","Enable automation",enabled)) {
+    if(Toggle("collect-enabled","Bật tự động","Enable automation",enabled)) {
         SetAutomationEnabled(enabled); settings=collection.Settings();
     }
     int previous=mode;
     ImGui::SetNextItemWidth(-1);
-    const char* choices[]={T("范围自动化","Area automation"),T("近距离互动","Nearby interaction")};
+    const char* choices[]={T("Tự động theo vùng","Area automation"),T("Tương tác gần","Nearby interaction")};
     if(ImGui::Combo("##collect-mode",&mode,choices,2)&&mode!=previous) {
         Remember(preferences.collectionMode,unsigned(mode));
         settings.enabled=mode==1&&enabled; collection.Configure(settings); farPickupEnabled=mode==0&&enabled;
     }
     float radius=mode==0?farPickupRadius.load():settings.radius;
-    ImGui::TextUnformatted(T("作用范围","Action range")); ImGui::SetNextItemWidth(-1);
+    ImGui::TextUnformatted(T("Phạm vi tác dụng","Action range")); ImGui::SetNextItemWidth(-1);
     if(ImGui::SliderFloat("##collection-range",&radius,1,mode==0?AreaAutomationMaxRadius:NearbyAutomationMaxRadius,"%.1f m",ImGuiSliderFlags_AlwaysClamp)) {
         if(mode==0) { farPickupRadius=radius; Remember(preferences.areaRadius,radius); }
         else { settings.radius=radius; collection.Configure(settings); Remember(preferences.nearby.radius,radius); }
     }
-    int interval=int(settings.intervalMs); ImGui::TextUnformatted(T("操作间隔","Action interval")); ImGui::SetNextItemWidth(-1);
+    int interval=int(settings.intervalMs); ImGui::TextUnformatted(T("Khoảng cách thao tác","Action interval")); ImGui::SetNextItemWidth(-1);
     if(ImGui::SliderInt("##collection-interval",&interval,0,3000,"%d ms",ImGuiSliderFlags_AlwaysClamp)) {
         settings.intervalMs=unsigned(interval); collection.Configure(settings); Remember(preferences.nearby.intervalMs,settings.intervalMs);
     }
-    Hint("设为 0 使用最快采集速度。","Set to 0 for the fastest collection rate.");
+    Hint("Đặt 0 để dùng tốc độ thu thập nhanh nhất.","Set to 0 for the fastest collection rate.");
     EndCard();
-    Card("automation-hotkey","自动化热键","Automation hotkey");
-    bool showIndicator=preferences.showAutomationIndicator;
-    if(Toggle("automation-indicator","显示左上角状态与热键","Show status and hotkey in HUD",showIndicator))
-        Remember(preferences.showAutomationIndicator,showIndicator);
-    Hint("仅控制左上角提示的显示；热键仍可正常使用。","Controls the HUD hint only; the hotkey remains active.");
-    ImGui::TextDisabled("%s: %s",T("当前热键","Current hotkey"),HotkeyName(automationHotkey.load()).c_str());
-    if(automationHotkeyCapturing) Note("按下要绑定的按键，Esc 取消。","Press a key to bind; Esc cancels.");
-    else if(Button("automation-key-set","绑定热键","Bind hotkey",false,ImVec2(-1,0))) {
+    Card("automation-hotkey","Phím tắt tự động","Automation hotkey");
+    ImGui::TextDisabled("%s: %s",T("Phím tắt hiện tại","Current hotkey"),HotkeyName(automationHotkey.load()).c_str());
+    if(automationHotkeyCapturing) Note("Nhấn phím cần gán, Esc để hủy.","Press a key to bind; Esc cancels.");
+    else if(Button("automation-key-set","Gán phím tắt","Bind hotkey",false,ImVec2(-1,0))) {
         autoDropHotkeyCapturing=false; menuHotkeyCapturing=false; automationHotkeyCapturing=true; automationHotkeyError=false;
     }
-    if(Button("automation-key-clear","清除绑定","Clear binding",false,ImVec2(-1,0))) {
+    if(Button("automation-key-clear","Xóa gán","Clear binding",false,ImVec2(-1,0))) {
         automationHotkeyCapturing=false; automationHotkey=0; Remember(preferences.automationHotkey,0u); automationHotkeyError=false;
     }
-    if(automationHotkeyError) Note("按键无效或与其他热键冲突，请重新绑定。","Invalid key or hotkey conflict; choose another key.");
-    Note("切换本页总开关，保留当前模式和项目。推荐 F6 等功能键，避免聊天常用键。",
+    if(automationHotkeyError) Note("Phím không hợp lệ hoặc trùng phím tắt khác, hãy gán lại.","Invalid key or hotkey conflict; choose another key.");
+    Note("Bật/tắt công tắc chính của trang, giữ nguyên chế độ và mục đang chọn. Nên dùng F6 hoặc phím chức năng, tránh phím hay dùng khi chat.",
         "Toggles this page, keeping its mode and actions. Prefer F6 or another function key over typing keys.");
     EndCard();
-    Card("collect-targets","自动化项目","Actions");
+    Card("collect-targets","Mục tự động","Actions");
     auto drawTarget=[&](CollectKind kind) {
         ImGui::PushID(int(kind));
         const unsigned bit=1u<<unsigned(kind);
@@ -401,10 +374,10 @@ void DrawCollectionPage() {
             }
         }
         if(mode==0) {
-            if(kind==CollectKind::Fish) Hint("需要手持空闲鱼竿，并关闭钓鱼辅助。","Requires an idle fishing rod and fishing assist turned off.");
-            if(kind==CollectKind::Tree) Hint("需要手持镐斧，或开启自动切换工具。","Hold an axe or enable automatic tool switching.");
-            if(kind==CollectKind::Flower) Hint("先传送靠近并确认位置，再采集花朵。","Moves close and confirms arrival before picking flowers.");
-            if(kind==CollectKind::Water) Hint("自动靠近，批量浇附近 2.5 米内未浇水花苞，每批最多 16 株。需手持浇水壶或开启自动切换工具。",
+            if(kind==CollectKind::Fish) Hint("Cần cầm cần câu rảnh tay, và tắt trợ lý câu cá.","Requires an idle fishing rod and fishing assist turned off.");
+            if(kind==CollectKind::Tree) Hint("Cần cầm rìu/cuốc, hoặc bật tự đổi công cụ.","Hold an axe or enable automatic tool switching.");
+            if(kind==CollectKind::Flower) Hint("Dịch chuyển tới gần và xác nhận vị trí rồi mới hái hoa.","Moves close and confirms arrival before picking flowers.");
+            if(kind==CollectKind::Water) Hint("Tự lại gần, tưới hàng loạt nụ hoa chưa tưới trong bán kính 2.5 m, mỗi lượt tối đa 16 nụ. Cần cầm bình tưới hoặc bật tự đổi công cụ.",
                 "Moves close and waters eligible buds within 2.5 m, up to 16 per batch. Hold a watering can or enable automatic tools.");
         }
         ImGui::PopID();
@@ -419,109 +392,109 @@ void DrawCollectionPage() {
             }
             ImGui::EndTable();
         }
-        if(!any) Note("范围自动化模式下可用。","Available in area automation mode.");
+        if(!any) Note("Khả dụng ở chế độ tự động theo vùng.","Available in area automation mode.");
     };
-    drawGroup("flora-targets","植物 · Flora","Flora",{CollectKind::Flower,CollectKind::Crop,CollectKind::Water});
-    drawGroup("fauna-targets","动物 · Fauna","Fauna",{CollectKind::Fish,CollectKind::Beach,CollectKind::Insect});
-    drawGroup("other-targets","其他 · Others","Others",{CollectKind::Material,CollectKind::Dew});
-    Note("贝壳、珊瑚、雪堆和土堆暂未提供独立筛选。",
+    drawGroup("flora-targets","Thực vật","Flora",{CollectKind::Flower,CollectKind::Crop,CollectKind::Water});
+    drawGroup("fauna-targets","Động vật","Fauna",{CollectKind::Fish,CollectKind::Beach,CollectKind::Insect});
+    drawGroup("other-targets","Khác","Others",{CollectKind::Material,CollectKind::Dew});
+    Note("Vỏ sò, san hô, đống tuyết và đống đất chưa có bộ lọc riêng.",
         "Seashells, coral, snow piles and dirt mounds have no individual filters yet.");
     if(mode==0) {
-        ImGui::SeparatorText(T("共用工具项目","Shared tool action"));
+        ImGui::SeparatorText(T("Hành động dùng chung","Shared tool action"));
         drawTarget(CollectKind::Tree);
-        Note("植物类的树木与其他类的矿石目前共用此开关。",
+        Note("Cây (nhóm thực vật) và quặng (nhóm khác) hiện dùng chung công tắc này.",
             "Trees (Flora) and ore (Others) currently share this toggle.");
     }
     EndCard();
-    Card("collect-assist","自动化辅助","Automation helpers");
+    Card("collect-assist","Trợ lý tự động","Automation helpers");
     bool tools=autoCollectTools,eat=autoEatFood;
     ImGui::BeginDisabled(mode!=0);
-    if(Toggle("tools","自动切换所需工具","Switch tools automatically",tools)) {
+    if(Toggle("tools","Tự đổi công cụ cần thiết","Switch tools automatically",tools)) {
         autoCollectTools=tools; Remember(preferences.switchTools,tools);
     }
-    ImGui::EndDisabled(); Hint("使用背包中已有的工具，适用于范围自动化。","Uses tools you own. Available in area automation mode.");
-    if(Toggle("food","体力耗尽时自动食用","Eat when stamina is empty",eat)) {
+    ImGui::EndDisabled(); Hint("Dùng công cụ có sẵn trong ba lô, áp dụng cho tự động theo vùng.","Uses tools you own. Available in area automation mode.");
+    if(Toggle("food","Tự ăn khi hết thể lực","Eat when stamina is empty",eat)) {
         autoEatFood=eat; Remember(preferences.eatFood,eat);
     }
-    Hint("请先在游戏食物快捷栏放入食物。","Place food in the game's food quickbar first.");
+    Hint("Hãy đặt thức ăn vào thanh thức ăn nhanh trong game trước.","Place food in the game's food quickbar first.");
     bool dropping=autoDropEnabled.load();
-    if(Toggle("auto-drop","联机自动丢下备用背包","Auto-drop temporary bag in multiplayer",dropping)) {
+    if(Toggle("auto-drop","Tự bỏ ba lô dự phòng khi chơi mạng","Auto-drop temporary bag in multiplayer",dropping)) {
         autoDropEnabled=dropping; WriteAutoDropStatus({});
     }
-    Hint("按每组数量从多到少丢下整组；跳过锁定或装备中的物品。",
+    Hint("Bỏ cả chồng, chồng nhiều trước; bỏ qua vật bị khóa hoặc đang trang bị.",
         "Drop whole stacks, largest first. Skip locked or equipped items.");
     float dropSeconds=float(autoDropIntervalMs.load())/1000.f;
-    ImGui::TextUnformatted(T("自动丢下间隔","Auto-drop interval")); ImGui::SetNextItemWidth(-1);
+    ImGui::TextUnformatted(T("Khoảng cách tự bỏ","Auto-drop interval")); ImGui::SetNextItemWidth(-1);
     if(ImGui::SliderFloat("##auto-drop-interval",&dropSeconds,.5f,60.f,"%.1f s",ImGuiSliderFlags_AlwaysClamp)) {
         unsigned interval=ClampAutoDropInterval(static_cast<unsigned>(std::round(dropSeconds*10.f))*100u);
         autoDropIntervalMs=interval; Remember(preferences.autoDropIntervalMs,interval);
     }
-    Hint("首次丢下前也会等待，让采集物品先积累；间隔设置会保存。",
+    Hint("Lần bỏ đầu cũng chờ để vật thu thập tích lũy; thiết lập khoảng cách được lưu.",
         "Also waits before the first drop so collected items can accumulate. Interval is saved.");
-    ImGui::TextDisabled("%s: %s",T("自动丢下热键","Auto-drop hotkey"),HotkeyName(autoDropHotkey.load()).c_str());
-    if(autoDropHotkeyCapturing) Note("按下要绑定的按键，Esc 取消。","Press a key to bind; Esc cancels.");
-    else if(Button("auto-drop-key-set","绑定自动丢下热键","Bind auto-drop hotkey",false,ImVec2(-1,0))) {
+    ImGui::TextDisabled("%s: %s",T("Phím tắt tự bỏ","Auto-drop hotkey"),HotkeyName(autoDropHotkey.load()).c_str());
+    if(autoDropHotkeyCapturing) Note("Nhấn phím cần gán, Esc để hủy.","Press a key to bind; Esc cancels.");
+    else if(Button("auto-drop-key-set","Gán phím tắt tự bỏ","Bind auto-drop hotkey",false,ImVec2(-1,0))) {
         menuHotkeyCapturing=false; automationHotkeyCapturing=false; autoDropHotkeyCapturing=true; autoDropHotkeyError=false;
     }
-    if(Button("auto-drop-key-clear","清除自动丢下热键","Clear auto-drop hotkey",false,ImVec2(-1,0))) {
+    if(Button("auto-drop-key-clear","Xóa phím tắt tự bỏ","Clear auto-drop hotkey",false,ImVec2(-1,0))) {
         autoDropHotkeyCapturing=false; autoDropHotkey=0; Remember(preferences.autoDropHotkey,0u); autoDropHotkeyError=false;
     }
-    if(autoDropHotkeyError) Note("按键无效或与菜单／自动化热键冲突，请重新绑定。",
+    if(autoDropHotkeyError) Note("Phím không hợp lệ hoặc trùng phím tắt menu/tự động, hãy gán lại.",
         "Invalid key or menu/automation hotkey conflict; choose another key.");
-    Note("空间不足时自动短距离换位，再继续丢下。","Moves a short distance when space is blocked, then resumes dropping.");
-    Hint("隐藏菜单后执行。开启时自动采集跳过玩家丢下的物品；重启后默认关闭。",
+    Note("Khi hết chỗ sẽ tự dịch chuyển đoạn ngắn rồi bỏ tiếp.","Moves a short distance when space is blocked, then resumes dropping.");
+    Hint("Chạy khi ẩn menu. Khi bật, tự thu thập bỏ qua vật người chơi bỏ xuống; mặc định tắt sau khi khởi động lại.",
         "Runs with menu hidden. Collection skips player-dropped items while enabled. Off on restart.");
     auto dropStatus=ReadAutoDropStatus();
-    if(!autoDropReady) Note("进入游戏并开启后初始化；隐藏菜单开始执行。","Initializes after enabling in game. Hide the menu to start.");
+    if(!autoDropReady) Note("Khởi tạo sau khi vào game và bật; ẩn menu để bắt đầu.","Initializes after enabling in game. Hide the menu to start.");
     if(!dropStatus.text.empty()) ImGui::TextWrapped("%s",dropStatus.text.c_str());
     if(!dropStatus.inventory.empty()) ImGui::TextWrapped("%s",dropStatus.inventory.c_str());
     auto assist=collectionAssist.Read();
-    if(eat&&assist.staminaKnown) ImGui::TextDisabled(T("当前体力  %u","Stamina  %u"),assist.stamina);
-    if((tools&&mode==0&&!assist.toolAvailable)||(eat&&!assist.eatAvailable)) Note("部分辅助暂不可用，请查看日志。","A helper is unavailable. See the log for details.");
+    if(eat&&assist.staminaKnown) ImGui::TextDisabled(T("Thể lực hiện tại  %u","Stamina  %u"),assist.stamina);
+    if((tools&&mode==0&&!assist.toolAvailable)||(eat&&!assist.eatAvailable)) Note("Một số trợ lý tạm thời không khả dụng, hãy xem log.","A helper is unavailable. See the log for details.");
     EndCard();
-    if(enabled) Note(autoReelEnabled?"钓鱼辅助开启时，自动化暂停。":"隐藏 Iris 菜单后开始执行。",
+    if(enabled) Note(autoReelEnabled?"Tự động tạm dừng khi trợ lý câu cá đang bật.":"Ẩn menu Iris để bắt đầu.",
         autoReelEnabled?"Automation is paused while fishing assist is on.":"Hide the Iris menu to start automation.");
 }
 void DrawMiscPage() {
-    Card("misc-building-camera","建设镜头","Building Camera");
+    Card("misc-building-camera","Camera xây dựng","Building Camera");
     bool zoom=unlimitedBuildZoom.load();
-    if(Toggle("unlimited-build-zoom","无限拉远","Unlimited Zoom Out",zoom)) {
+    if(Toggle("unlimited-build-zoom","Thu xa vô hạn","Unlimited Zoom Out",zoom)) {
         unlimitedBuildZoom=zoom; Remember(preferences.unlimitedBuildZoom,zoom);
     }
-    Note("建设与地形编辑时继续用滚轮拉远；关闭后恢复原有范围。",
+    Note("Vẫn cuộn ra xa khi xây dựng và sửa địa hình; tắt để khôi phục phạm vi gốc.",
         "Keep scrolling out in building and terrain editing. Turning this off restores the normal range.");
-    Hint("极远距离可能超出场景渲染范围。","Very distant views may exceed the scene's rendering range.");
-    if(zoom&&buildZoomState==0) Note("等待镜头接口初始化。","Waiting for camera initialization.");
-    if(buildZoomState==2) Note("建设镜头接口不可用，请查看日志。","Building camera bindings unavailable; see the log.");
+    Hint("Khoảng cách quá xa có thể vượt phạm vi render của cảnh.","Very distant views may exceed the scene's rendering range.");
+    if(zoom&&buildZoomState==0) Note("Đang chờ camera khởi tạo.","Waiting for camera initialization.");
+    if(buildZoomState==2) Note("Giao diện camera xây dựng không khả dụng, hãy xem log.","Building camera bindings unavailable; see the log.");
     EndCard();
-    Card("misc-dialogue","对话辅助","Dialogue");
+    Card("misc-dialogue","Trợ lý hội thoại","Dialogue");
     bool automatic=autoDialogueEnabled.load(),skip=skipDialogueEnabled.load();
-    if(Toggle("auto-dialogue","自动对话","Auto Dialogue",automatic)) {
+    if(Toggle("auto-dialogue","Tự động hội thoại","Auto Dialogue",automatic)) {
         autoDialogueEnabled=automatic; Remember(preferences.autoDialogue,automatic);
     }
-    Note("对话界面打开时每 0.5 秒按一次空格，出现选项也继续；打开菜单或切出游戏时暂停。",
+    Note("Khi giao diện hội thoại mở, nhấn Space mỗi 0.5 giây, kể cả khi có lựa chọn; tạm dừng khi mở menu hoặc rời game.",
         "Presses Space every 0.5 seconds while dialogue is open, including choices. Pauses in the Iris menu or when the game loses focus.");
-    if(Toggle("skip-dialogue","跳过对话（快速推进）","Skip Dialogue (fast advance)",skip)) {
+    if(Toggle("skip-dialogue","Bỏ qua hội thoại (đẩy nhanh)","Skip Dialogue (fast advance)",skip)) {
         skipDialogueEnabled=skip; Remember(preferences.skipDialogue,skip);
     }
-    Note("快速模式每 0.25 秒按一次空格；不会修改游戏对话数据。",
+    Note("Chế độ nhanh nhấn Space mỗi 0.25 giây; không sửa dữ liệu hội thoại của game.",
         "Fast mode presses Space every 0.25 seconds without changing dialogue data.");
-    Hint("开启后隐藏 Iris 菜单即可，也支持已经打开的对话。关闭对话界面后停止连按。",
+    Hint("Bật rồi ẩn menu Iris là được, hỗ trợ cả hội thoại đang mở. Đóng giao diện hội thoại thì ngừng nhấn.",
         "Enable and hide Iris; already-open conversations are supported. Repeating stops when the dialogue page closes.");
-    if((automatic||skip)&&dialogueState==0) Note("等待对话接口初始化。","Waiting for dialogue initialization.");
-    if(dialogueState==2) Note("对话辅助接口不可用，请查看日志。","Dialogue bindings unavailable; see the log.");
+    if((automatic||skip)&&dialogueState==0) Note("Đang chờ giao diện hội thoại khởi tạo.","Waiting for dialogue initialization.");
+    if(dialogueState==2) Note("Giao diện trợ lý hội thoại không khả dụng, hãy xem log.","Dialogue bindings unavailable; see the log.");
     EndCard();
-    Card("misc-cook","自动烹饪","Auto Cook");
+    Card("misc-cook","Tự động nấu ăn","Auto Cook");
     auto cv=autoCook.Read(); auto cs=autoCook.Settings(); bool cooking=autoCookEnabled.load();
-    if(ImGui::Button(T("刷新已解锁菜谱","Refresh learned recipes"))) autoCookRefresh=true;
-    Hint("先打开游戏烹饪界面，再刷新菜谱。选择菜品与数量即可，自动配料及匹配烹饪方式。",
+    if(ImGui::Button(T("Làm mới công thức đã mở khóa","Refresh learned recipes"))) autoCookRefresh=true;
+    Hint("Mở giao diện nấu ăn trong game rồi làm mới công thức. Chọn món và số lượng; nguyên liệu và cách nấu sẽ tự khớp.",
         "Open the game's cooking screen and refresh. Select a recipe and quantity; ingredients and cookware are automatic.");
     ImGui::BeginDisabled(cooking||cv.pending);
     bool cookChanged=false;
     auto choose=[&](const char* id,const char* label,unsigned& value,const std::vector<CookOption>& options,bool counts) {
         ImGui::TextUnformatted(label); ImGui::SetNextItemWidth(-1);
         auto it=std::find_if(options.begin(),options.end(),[&](const auto& o){return o.id==value;});
-        std::string selected=it!=options.end()?it->name:value?std::to_string(value):T("请选择","Select...");
+        std::string selected=it!=options.end()?it->name:value?std::to_string(value):T("Chọn...","Select...");
         if(ImGui::BeginCombo(id,selected.c_str())) {
             for(const auto& option:options) {
                 ImGui::PushID(int(option.id)); std::string text=option.name;
@@ -532,36 +505,36 @@ void DrawMiscPage() {
             ImGui::EndCombo();
         }
     };
-    choose("##cook-recipe",T("已解锁菜谱","Learned recipe"),cs.recipe,cv.recipes,false);
+    choose("##cook-recipe",T("Công thức đã mở khóa","Learned recipe"),cs.recipe,cv.recipes,false);
     if(!cv.catalogStatus.empty()) ImGui::TextWrapped("%s",cv.catalogStatus.c_str());
-    int target=int(cs.target); ImGui::TextUnformatted(T("目标数量（份）","Target quantity (servings)")); ImGui::SetNextItemWidth(-1);
+    int target=int(cs.target); ImGui::TextUnformatted(T("Số lượng mục tiêu (phần)","Target quantity (servings)")); ImGui::SetNextItemWidth(-1);
     if(ImGui::InputInt("##cook-target",&target)) { cs.target=unsigned(std::clamp(target,1,9999)); cookChanged=true; }
     if(cookChanged) { autoCook.Configure(cs); preferences.cook=cs; preferencesDirty=true; autoCookRefresh=true; }
     ImGui::EndDisabled();
     ImGui::BeginDisabled(!cooking&&(!cv.ready||!cs.recipe||cv.pending));
-    if(Toggle("auto-cook","自动烹饪至目标数量","Cook automatically to target",cooking)) autoCookEnabled=cooking;
+    if(Toggle("auto-cook","Tự nấu tới số lượng mục tiêu","Cook automatically to target",cooking)) autoCookEnabled=cooking;
     ImGui::EndDisabled();
-    ImGui::Text(T("已完成  %u / %u","Completed  %u / %u"),cv.completed,cv.target?cv.target:cs.target);
+    ImGui::Text(T("Đã xong  %u / %u","Completed  %u / %u"),cv.completed,cv.target?cv.target:cs.target);
     if(!cv.status.empty()) ImGui::TextWrapped("%s",cv.status.c_str());
-    Note("按菜谱自动选择未锁定原料。隐藏 Iris 菜单后执行；确认结果和库存更新后继续。烹饪动画和结果界面正常显示。",
+    Note("Tự chọn nguyên liệu chưa khóa theo công thức. Ẩn menu Iris để chạy; tiếp tục sau khi xác nhận kết quả và cập nhật kho. Hoạt ảnh nấu và màn kết quả hiển thị bình thường.",
         "Automatically selects unlocked ingredients. Hide Iris to run; continues after result and stock confirmation. Cooking animations and result screens display normally.");
-    Hint("未收到回包时继续等待，不重复提交。达到目标或原料不足时停止。",
+    Hint("Chờ nếu chưa nhận phản hồi, không gửi lại. Dừng khi đủ mục tiêu hoặc hết nguyên liệu.",
         "Waits for delayed replies without resending. Stops at target or when ingredients run out.");
     EndCard();
-    Card("misc-movement","移动辅助","Movement assists");
+    Card("misc-movement","Trợ lý di chuyển","Movement assists");
     bool gravity=zeroGravityEnabled.load(),fly=flightEnabled.load();
-    if(Toggle("zero-gravity","零重力","Zero gravity",gravity)) {
+    if(Toggle("zero-gravity","Không trọng lực","Zero gravity",gravity)) {
         zeroGravityEnabled=gravity; Remember(preferences.zeroGravity,gravity);
     }
-    Note("暂停本地角色下落。","Suspend gravity for your character.");
-    if(Toggle("flight","飞行","Flight",fly)) {
+    Note("Tạm dừng rơi của nhân vật phía client.","Suspend gravity for your character.");
+    if(Toggle("flight","Bay","Flight",fly)) {
         flightEnabled=fly; Remember(preferences.flight,fly);
     }
-    Note("空格：Y +1；Ctrl：Y -1。每按一次移动一次。",
+    Note("Space: Y +1; Ctrl: Y -1. Mỗi lần nhấn dịch một bước.",
         "Space: Y +1; Ctrl: Y -1. One step per key press.");
-    Note("飞行时暂停下落；隐藏菜单并保持游戏在前台后使用。",
+    Note("Khi bay sẽ tạm dừng rơi; ẩn menu và giữ game ở tiền cảnh để dùng.",
         "Flight suspends gravity. Hide the menu and keep the game focused.");
-    if(!miscReady) Note("移动辅助尚未就绪。","Movement assists are not ready yet.");
+    if(!miscReady) Note("Trợ lý di chuyển chưa sẵn sàng.","Movement assists are not ready yet.");
     EndCard();
 }
 void DrawAppearancePage() {
@@ -592,46 +565,46 @@ void DrawAppearancePage() {
         command.playerGuid=snapshot.playerGuid; command.playerSerial=snapshot.playerSerial;
         state.Push(command);
     };
-    Card("outfit-local","本地装扮","Local outfit");
+    Card("outfit-local","Ngoại hình cục bộ","Local outfit");
     bool catalogBusy=outfitStatus.catalogLoading&&!outfitStatus.catalogReady;
     ImGui::BeginDisabled(!canLoad||catalogBusy);
     if(Button("load-outfits",
-        outfitStatus.catalogReady?"重新读取列表":"读取装扮列表",
+        outfitStatus.catalogReady?"Đọc lại danh sách":"Đọc danh sách ngoại hình",
         outfitStatus.catalogReady?"Reload outfit list":"Load outfit list",
         !outfitStatus.catalogReady,ImVec2(-1,0))) outfits.RequestCatalog();
     ImGui::EndDisabled();
     if(!outfitStatus.initialized) {
         if(!snapshot.runtimeReady)
-            Note("等待游戏运行时连接后即可手动读取装扮列表。",
+            Note("Chờ kết nối runtime của game rồi có thể đọc danh sách ngoại hình thủ công.",
                 "Waiting for the game runtime before the outfit list can be loaded.");
         else if(!snapshot.playerReady)
-            Note("进入游戏世界后再点击上方按钮读取装扮列表。",
+            Note("Vào thế giới game rồi bấm nút trên để đọc danh sách ngoại hình.",
                 "Enter the game world before loading the outfit list.");
         else
-            Note("尚未初始化；点击上方按钮读取列表，或直接应用 ID 时初始化。",
+            Note("Chưa khởi tạo; bấm nút trên để đọc danh sách, hoặc áp dụng ID trực tiếp để khởi tạo.",
                 "Not initialized. Click the button above to load the list, or apply an ID directly.");
     } else if(!outfitStatus.catalogAvailable) {
         if(!outfitStatus.catalogError.empty())
-            Note("装扮列表不可用，可直接输入 ID。","Outfit list unavailable; enter an ID manually.");
+            Note("Danh sách ngoại hình không khả dụng, có thể nhập ID thủ công.","Outfit list unavailable; enter an ID manually.");
     } else if(catalogBusy) {
         float progress=outfitStatus.catalogTotal?
             float(outfitStatus.catalogLoaded)/float(outfitStatus.catalogTotal):0.f;
         ImGui::ProgressBar(progress,ImVec2(-1,0));
-        ImGui::TextDisabled(T("读取本地装扮配置  %u / %u","Loading local outfits  %u / %u"),
+        ImGui::TextDisabled(T("Đang đọc cấu hình ngoại hình  %u / %u","Loading local outfits  %u / %u"),
             outfitStatus.catalogLoaded,outfitStatus.catalogTotal);
     } else if(outfitStatus.catalogReady) {
-        ImGui::TextUnformatted(T("搜索名称或 ID","Search name or ID"));
+        ImGui::TextUnformatted(T("Tìm theo tên hoặc ID","Search name or ID"));
         ImGui::SetNextItemWidth(-1);
-        ImGui::InputTextWithHint("##outfit-search",T("输入装扮名称或数字 ID","Type an outfit name or numeric ID"),
+        ImGui::InputTextWithHint("##outfit-search",T("Nhập tên ngoại hình hoặc ID số","Type an outfit name or numeric ID"),
             outfitSearch,sizeof(outfitSearch));
         std::vector<size_t> matches;
         matches.reserve(outfitCatalog.size());
         static int outfitKind{0};
-        static const char* kindZh[]={"全部","服装","发型","瞳型"};
+        static const char* kindVi[]={"Tất cả","Trang phục","Tóc","Mắt"};
         static const char* kindEn[]={"All","Clothes","Hair","Eyes"};
         for(int k=0;k<4;++k) {
             if(k) ImGui::SameLine();
-            if(ImGui::RadioButton(T(kindZh[k],kindEn[k]),outfitKind==k)) outfitKind=k;
+            if(ImGui::RadioButton(T(kindVi[k],kindEn[k]),outfitKind==k)) outfitKind=k;
         }
         for(size_t i=0;i<outfitCatalog.size();++i) {
             if(outfitKind&&outfitCatalog[i].kind!=outfitKind-1) continue;
@@ -642,13 +615,13 @@ void DrawAppearancePage() {
         if(!matches.empty())
             listHeight=std::min(220.f,10.f+float(std::min<size_t>(matches.size(),7))*30.f);
         ImGui::BeginChild("outfit-list",ImVec2(0,listHeight),ImGuiChildFlags_Borders);
-        if(matches.empty()) ImGui::TextDisabled(T("没有匹配的装扮","No matching outfits"));
+        if(matches.empty()) ImGui::TextDisabled(T("Không có ngoại hình khớp","No matching outfits"));
         for(size_t i=0;i<shown;++i) {
             const auto& entry=outfitCatalog[matches[i]];
             std::string label=OutfitLabel(entry);
             for(char& c:label) if(c=='#') c='@';
             if(WearingOutfit(outfitStatus.worn,entry.id)||entry.id==outfitStatus.wornHair||entry.id==outfitStatus.wornEyes)
-                label+=T("  (已穿着)","  (worn)");
+                label+=T("  (đang mặc)","  (worn)");
             label+="###outfit";
             label+=std::to_string(entry.id);
             ImGui::PushID(static_cast<int>(entry.id));
@@ -660,27 +633,27 @@ void DrawAppearancePage() {
         }
         ImGui::EndChild();
         if(matches.size()>shown)
-            Note("结果过多，仅显示前 300 项，请继续输入关键字。","Too many results; showing the first 300. Refine the search.");
+            Note("Quá nhiều kết quả, chỉ hiện 300 mục đầu, hãy nhập thêm từ khóa.","Too many results; showing the first 300. Refine the search.");
     } else {
-        Note("尚未读取装扮列表，点击上方按钮开始读取。",
+        Note("Chưa đọc danh sách ngoại hình, bấm nút trên để bắt đầu.",
             "The outfit list is not loaded. Click the button above to load it.");
         if(!outfitStatus.catalogError.empty())
-            Note("上次读取未完成，可再次点击读取。","The last read did not finish; click load again to retry.");
+            Note("Lần đọc trước chưa xong, có thể bấm đọc lại.","The last read did not finish; click load again to retry.");
     }
     const OutfitEntry* selected=nullptr;
     for(const auto& entry:outfitCatalog) if(entry.id==preferences.outfitId) { selected=&entry; break; }
-    ImGui::TextDisabled(T("已选：%s","Selected: %s"),
-        selected?OutfitLabel(*selected).c_str():T("未选择","none"));
+    ImGui::TextDisabled(T("Đã chọn: %s","Selected: %s"),
+        selected?OutfitLabel(*selected).c_str():T("chưa chọn","none"));
     float outfitButtonWidth=(ImGui::GetContentRegionAvail().x-10)/2;
     ImGui::BeginDisabled(!canApply||!ValidOutfitId(preferences.outfitId));
-    if(Button("apply-outfit","穿上所选装扮","Apply selected outfit",true,ImVec2(outfitButtonWidth,0)))
+    if(Button("apply-outfit","Mặc ngoại hình đã chọn","Apply selected outfit",true,ImVec2(outfitButtonWidth,0)))
         send(Action::ApplyOutfit,preferences.outfitId);
     ImGui::EndDisabled(); ImGui::SameLine();
     ImGui::BeginDisabled(!canApply||!outfitStatus.originalCaptured);
-    if(Button("restore-outfit","恢复原始装扮","Restore original",false,ImVec2(outfitButtonWidth,0)))
+    if(Button("restore-outfit","Khôi phục ngoại hình gốc","Restore original",false,ImVec2(outfitButtonWidth,0)))
         send(Action::RestoreOutfit,0);
     ImGui::EndDisabled();
-    ImGui::Spacing(); ImGui::TextUnformatted(T("手动输入装扮 ID","Outfit ID"));
+    ImGui::Spacing(); ImGui::TextUnformatted(T("Nhập ID ngoại hình thủ công","Outfit ID"));
     float outfitIdButtonWidth=110.f;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x-outfitIdButtonWidth-10);
     if(ImGui::InputText("##outfit-id",outfitManual,sizeof(outfitManual),ImGuiInputTextFlags_CallbackCharFilter,
@@ -690,61 +663,61 @@ void DrawAppearancePage() {
     bool validManual=ParseOutfitId(outfitManual,parsedOutfit);
     ImGui::SameLine();
     ImGui::BeginDisabled(!canApply||!validManual);
-    if(Button("apply-outfit-id","应用 ID","Apply ID",false,ImVec2(outfitIdButtonWidth,0))) {
+    if(Button("apply-outfit-id","Áp dụng ID","Apply ID",false,ImVec2(outfitIdButtonWidth,0))) {
         Remember(preferences.outfitId,parsedOutfit);
         send(Action::ApplyOutfit,parsedOutfit);
     }
     ImGui::EndDisabled();
-    Hint("服装走 PutOnCloth；发型/瞳型样式 ID 会自动改走 EquipStyle。","Cloth uses PutOnCloth; hairstyle / eye style ids are applied via EquipStyle.");
+    Hint("Trang phục dùng PutOnCloth; ID tóc/mắt sẽ tự chuyển sang EquipStyle.","Cloth uses PutOnCloth; hairstyle / eye style ids are applied via EquipStyle.");
     ImGui::Spacing();
     float lookupButtonWidth=110.f;
     ImGui::BeginDisabled(!canLookup||!validManual);
-    if(Button("lookup-name","查询名称","Look up name",false,ImVec2(lookupButtonWidth,0)))
+    if(Button("lookup-name","Tra tên","Look up name",false,ImVec2(lookupButtonWidth,0)))
         outfits.RequestNameLookup(parsedOutfit);
     ImGui::EndDisabled();
     ImGui::SameLine();
     if(validManual&&outfitStatus.nameFound&&outfitStatus.lookedUpId==parsedOutfit)
-        ImGui::TextDisabled(T("ID %u：%s","ID %u: %s"),outfitStatus.lookedUpId,outfitStatus.lookedUpName.c_str());
+        ImGui::TextDisabled(T("ID %u: %s","ID %u: %s"),outfitStatus.lookedUpId,outfitStatus.lookedUpName.c_str());
     else if(validManual&&outfitStatus.lookedUpId==parsedOutfit)
-        ImGui::TextDisabled(T("未找到 ID %u 的名称","No name for ID %u"),outfitStatus.lookedUpId);
+        ImGui::TextDisabled(T("Không tìm thấy tên cho ID %u","No name for ID %u"),outfitStatus.lookedUpId);
     if(outfitManual[0]&&!validManual)
-        Note("请输入 1~4294967295 的装扮 ID。","Enter an outfit ID from 1 to 4294967295.");
+        Note("Nhập ID ngoại hình từ 1 đến 4294967295.","Enter an outfit ID from 1 to 4294967295.");
     if(!outfitStatus.initialized) {
         if(!snapshot.runtimeReady)
-            Note("等待游戏运行时连接后即可手动读取装扮列表。",
+            Note("Chờ kết nối runtime của game rồi có thể đọc danh sách ngoại hình thủ công.",
                 "Waiting for the game runtime before the outfit list can be loaded.");
     } else if(outfitStatus.faulted)
-        Note("装扮功能已停止：原生访问异常。","Outfit feature stopped after a native access fault.");
+        Note("Tính năng ngoại hình đã dừng: lỗi truy cập native.","Outfit feature stopped after a native access fault.");
     else if(!outfitStatus.available)
-        Note("本地装扮不可用，请查看 GMTool.log 的 [OUTFIT] 记录。","Local outfit is unavailable. See [OUTFIT] in GMTool.log.");
+        Note("Ngoại hình cục bộ không khả dụng, hãy xem mục [OUTFIT] trong GMTool.log.","Local outfit is unavailable. See [OUTFIT] in GMTool.log.");
     else {
         if(outfitStatus.applied)
-            Note("已在本地角色上应用；不会保存到账号。","Applied to the local player; not saved to the account.");
+            Note("Đã áp dụng lên nhân vật cục bộ; không lưu vào tài khoản.","Applied to the local player; not saved to the account.");
         else if(!outfitStatus.message.empty())
             ImGui::TextDisabled("%s",outfitStatus.message.c_str());
         if(!outfitStatus.worn.empty()) {
-            ImGui::TextDisabled(T("游戏报告当前穿着 %zu 件。","Game reports %zu worn items"),outfitStatus.worn.size());
+            ImGui::TextDisabled(T("Game báo hiện đang mặc %zu món.","Game reports %zu worn items"),outfitStatus.worn.size());
             std::string ids;
             for(size_t i=0;i<outfitStatus.worn.size();++i) {
                 if(i) ids+=", ";
                 ids+=std::to_string(outfitStatus.worn[i]);
             }
-            ImGui::TextDisabled(T("当前穿着 ID：%s","Worn IDs: %s"),ids.c_str());
+            ImGui::TextDisabled(T("ID đang mặc: %s","Worn IDs: %s"),ids.c_str());
         }
         if(outfitStatus.wornHair||outfitStatus.wornEyes) {
             char styles[96]{};
-            sprintf_s(styles,"%s %u   %s %u",T("发型","Hair"),outfitStatus.wornHair,T("瞳型","Eyes"),outfitStatus.wornEyes);
+            sprintf_s(styles,"%s %u   %s %u",T("Kiểu tóc","Hair"),outfitStatus.wornHair,T("Kiểu mắt","Eyes"),outfitStatus.wornEyes);
             ImGui::TextDisabled("%s",styles);
         }
         if(outfitStatus.originalCaptured)
-            ImGui::TextDisabled(T("已记录原始装扮，可随时恢复。","Original outfit recorded; restore is available."));
+            ImGui::TextDisabled(T("Đã ghi ngoại hình gốc, có thể khôi phục bất cứ lúc nào.","Original outfit recorded; restore is available."));
         if(!canApply&&snapshot.runtimeReady)
-            Note("进入游戏世界后可使用本地装扮。","Enter the game world to change the local outfit.");
+            Note("Vào thế giới game để dùng ngoại hình cục bộ.","Enter the game world to change the local outfit.");
     }
-    Note("仅本机可见；切换场景、服务器外观同步或重新登录后可能恢复，可再次应用或点击恢复；请勿在游戏内保存外观。",
+    Note("Chỉ hiển thị trên máy; đổi cảnh, đồng bộ ngoại hình từ server hoặc đăng nhập lại có thể khôi phục; cứ áp dụng lại hoặc bấm khôi phục; đừng lưu ngoại hình trong game.",
         "Local only. Scene changes, server appearance sync or relog may reset it; apply again or restore. Do not save the appearance in-game.");
     EndCard();
-    Card("outfit-sets","装扮套组","Outfit sets");
+    Card("outfit-sets","Bộ ngoại hình","Outfit sets");
     auto buildSet=[&]() {
         std::string csv;
         for(size_t i=0;i<outfitStatus.worn.size();++i) { if(i) csv+=','; csv+=std::to_string(outfitStatus.worn[i]); }
@@ -759,24 +732,24 @@ void DrawAppearancePage() {
         if(saved.empty()) {
             ImGui::BeginDisabled(outfitStatus.worn.empty());
             char label[40]{};
-            sprintf_s(label,"%s %zu",T("保存当前到套组","Save current to set"),slot+1);
+            sprintf_s(label,"%s %zu",T("Lưu hiện tại vào bộ","Save current to set"),slot+1);
             if(Button("set-save",label,label,false,ImVec2(-1,0))) { saved=buildSet(); SavePreferences(); }
             ImGui::EndDisabled();
         } else {
-            ImGui::TextDisabled("%s %zu",T("套组","Set"),slot+1);
+            ImGui::TextDisabled("%s %zu",T("Bộ","Set"),slot+1);
             // Fixed widths: a full-width button followed by SameLine pushed the
-            // later buttons off the card, so 覆盖/清除 were invisible and unclickable.
+            // later buttons off the card, so the apply/clear buttons were invisible and unclickable.
             float slotWidth=(ImGui::GetContentRegionAvail().x-ImGui::GetStyle().ItemSpacing.x*2)/3.f;
-            if(Button("set-apply","套用","Apply",true,ImVec2(slotWidth,0))) outfits.RequestSetApply(saved);
+            if(Button("set-apply","Mặc","Apply",true,ImVec2(slotWidth,0))) outfits.RequestSetApply(saved);
             ImGui::SameLine();
-            if(Button("set-overwrite","覆盖","Overwrite",false,ImVec2(slotWidth,0))) { saved=buildSet(); SavePreferences(); }
+            if(Button("set-overwrite","Ghi đè","Overwrite",false,ImVec2(slotWidth,0))) { saved=buildSet(); SavePreferences(); }
             ImGui::SameLine();
-            if(Button("set-clear","清除","Clear",false,ImVec2(slotWidth,0))) { saved.clear(); SavePreferences(); }
+            if(Button("set-clear","Xóa","Clear",false,ImVec2(slotWidth,0))) { saved.clear(); SavePreferences(); }
         }
         ImGui::PopID();
     }
-    Hint("套用会把该套组的服装 + 发型 + 瞳型一起换上。","Apply puts on the set's clothes, hairstyle and eyes."); EndCard();
-    Card("luca-fruit","露卡果实","Luca fruit");
+    Hint("Mặc sẽ mặc cả bộ trang phục + tóc + mắt của bộ đó.","Apply puts on the set's clothes, hairstyle and eyes."); EndCard();
+    Card("luca-fruit","Trái Luca","Luca fruit");
     auto lucaStatus=luca.Status();
     static std::vector<LucaEntry> lucaCatalog;
     static uint64_t lucaCatalogVersion{};
@@ -804,28 +777,28 @@ void DrawAppearancePage() {
     bool lucaBusy=lucaStatus.catalogLoading&&!lucaStatus.catalogReady;
     ImGui::BeginDisabled(!lucaCanQuery||lucaBusy);
     if(Button("load-luca",
-        lucaStatus.catalogReady?"重新读取露卡列表":"读取露卡列表",
+        lucaStatus.catalogReady?"Đọc lại danh sách Luca":"Đọc danh sách Luca",
         lucaStatus.catalogReady?"Reload Luca list":"Load Luca list",
         !lucaStatus.catalogReady,ImVec2(-1,0))) luca.RequestCatalog();
     ImGui::EndDisabled();
     if(!snapshot.runtimeReady)
-        Note("等待游戏运行时连接后即可读取露卡配置表。",
+        Note("Chờ kết nối runtime của game rồi có thể đọc bảng cấu hình Luca.",
             "Waiting for the game runtime before the Luca config table can be read.");
     else if(!lucaStatus.initialized)
-        Note("尚未初始化；点击上方按钮读取露卡配置表。",
+        Note("Chưa khởi tạo; bấm nút trên để đọc bảng cấu hình Luca.",
             "Not initialized. Click the button above to read the Luca config table.");
     else if(!lucaStatus.catalogAvailable)
-        Note("露卡列表不可用，可直接输入 ID 查询名称。","Luca list unavailable; enter an ID to look up its name.");
+        Note("Danh sách Luca không khả dụng, có thể nhập ID để tra tên.","Luca list unavailable; enter an ID to look up its name.");
     else if(lucaBusy) {
         float progress=lucaStatus.catalogTotal?
             float(lucaStatus.catalogLoaded)/float(lucaStatus.catalogTotal):0.f;
         ImGui::ProgressBar(progress,ImVec2(-1,0));
-        ImGui::TextDisabled(T("读取露卡配置  %u / %u","Loading Luca config  %u / %u"),
+        ImGui::TextDisabled(T("Đang đọc cấu hình Luca  %u / %u","Loading Luca config  %u / %u"),
             lucaStatus.catalogLoaded,lucaStatus.catalogTotal);
     } else if(lucaStatus.catalogReady) {
-        ImGui::TextUnformatted(T("搜索名称或 ID","Search name or ID"));
+        ImGui::TextUnformatted(T("Tìm theo tên hoặc ID","Search name or ID"));
         ImGui::SetNextItemWidth(-1);
-        ImGui::InputTextWithHint("##luca-search",T("输入露卡名称或数字 ID","Type a Luca name or numeric ID"),
+        ImGui::InputTextWithHint("##luca-search",T("Nhập tên Luca hoặc ID số","Type a Luca name or numeric ID"),
             lucaSearch,sizeof(lucaSearch));
         std::vector<size_t> matches;
         matches.reserve(lucaCatalog.size());
@@ -836,7 +809,7 @@ void DrawAppearancePage() {
         if(!matches.empty())
             listHeight=std::min(220.f,10.f+float(std::min<size_t>(matches.size(),7))*30.f);
         ImGui::BeginChild("luca-list",ImVec2(0,listHeight),ImGuiChildFlags_Borders);
-        if(matches.empty()) ImGui::TextDisabled(T("没有匹配的露卡","No matching Luca entries"));
+        if(matches.empty()) ImGui::TextDisabled(T("Không có Luca khớp","No matching Luca entries"));
         for(size_t i=0;i<shown;++i) {
             const auto& entry=lucaCatalog[matches[i]];
             std::string label=LucaLabel(entry);
@@ -852,17 +825,17 @@ void DrawAppearancePage() {
         }
         ImGui::EndChild();
         if(matches.size()>shown)
-            Note("结果过多，仅显示前 300 项，请继续输入关键字。","Too many results; showing the first 300. Refine the search.");
+            Note("Quá nhiều kết quả, chỉ hiện 300 mục đầu, hãy nhập thêm từ khóa.","Too many results; showing the first 300. Refine the search.");
     } else {
-        Note("尚未读取露卡列表，点击上方按钮开始读取。",
+        Note("Chưa đọc danh sách Luca, bấm nút trên để bắt đầu.",
             "The Luca list is not loaded. Click the button above to load it.");
         if(!lucaStatus.catalogError.empty()) ImGui::TextDisabled("%s",lucaStatus.catalogError.c_str());
     }
     const LucaEntry* lucaSelected=nullptr;
     for(const auto& entry:lucaCatalog) if(entry.id==preferences.lucaId) { lucaSelected=&entry; break; }
-    ImGui::TextDisabled(T("已选：%s","Selected: %s"),
-        lucaSelected?LucaLabel(*lucaSelected).c_str():T("未选择","none"));
-    ImGui::Spacing(); ImGui::TextUnformatted(T("手动输入露卡 ID","Luca ID"));
+    ImGui::TextDisabled(T("Đã chọn: %s","Selected: %s"),
+        lucaSelected?LucaLabel(*lucaSelected).c_str():T("chưa chọn","none"));
+    ImGui::Spacing(); ImGui::TextUnformatted(T("Nhập ID Luca thủ công","Luca ID"));
     float lucaIdButtonWidth=110.f;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x-lucaIdButtonWidth-10);
     if(ImGui::InputText("##luca-id",lucaManual,sizeof(lucaManual),ImGuiInputTextFlags_CallbackCharFilter,
@@ -872,30 +845,30 @@ void DrawAppearancePage() {
     bool validLuca=ParseLucaId(lucaManual,parsedLuca);
     ImGui::SameLine();
     ImGui::BeginDisabled(!lucaCanQuery||!validLuca);
-    if(Button("lookup-luca","查询名称","Look up name",false,ImVec2(lucaIdButtonWidth,0))) {
+    if(Button("lookup-luca","Tra tên","Look up name",false,ImVec2(lucaIdButtonWidth,0))) {
         Remember(preferences.lucaId,parsedLuca);
         luca.RequestNameLookup(parsedLuca);
     }
     ImGui::EndDisabled();
     if(validLuca&&lucaStatus.nameFound&&lucaStatus.lookedUpId==parsedLuca)
-        ImGui::TextDisabled(T("ID %u：%s","ID %u: %s"),lucaStatus.lookedUpId,lucaStatus.lookedUpName.c_str());
+        ImGui::TextDisabled(T("ID %u: %s","ID %u: %s"),lucaStatus.lookedUpId,lucaStatus.lookedUpName.c_str());
     else if(validLuca&&lucaStatus.lookedUpId==parsedLuca)
-        ImGui::TextDisabled(T("未找到 ID %u 的名称","No name for ID %u"),lucaStatus.lookedUpId);
+        ImGui::TextDisabled(T("Không tìm thấy tên cho ID %u","No name for ID %u"),lucaStatus.lookedUpId);
     if(lucaManual[0]&&!validLuca)
-        Note("请输入 1~4294967295 的露卡 ID。","Enter a Luca ID from 1 to 4294967295.");
+        Note("Nhập ID Luca từ 1 đến 4294967295.","Enter a Luca ID from 1 to 4294967295.");
     float lucaButtonWidth=(ImGui::GetContentRegionAvail().x-10)/2;
     ImGui::BeginDisabled(!lucaCanApply||!validLuca);
-    if(Button("apply-luca","应用所选露卡","Apply selected Luca",true,ImVec2(lucaButtonWidth,0)))
+    if(Button("apply-luca","Áp dụng Luca đã chọn","Apply selected Luca",true,ImVec2(lucaButtonWidth,0)))
         sendLuca(Action::ApplyLuca,validLuca?parsedLuca:preferences.lucaId);
     ImGui::EndDisabled(); ImGui::SameLine();
     ImGui::BeginDisabled(!lucaCanApply||!lucaStatus.originalCaptured);
-    if(Button("restore-luca","恢复原始露卡","Restore original",false,ImVec2(lucaButtonWidth,0)))
+    if(Button("restore-luca","Khôi phục Luca gốc","Restore original",false,ImVec2(lucaButtonWidth,0)))
         sendLuca(Action::RestoreLuca,0);
     ImGui::EndDisabled();
     if(lucaStatus.applied) {
         char line[256]{};
-        sprintf_s(line,"%s %u  %s %d",T("已应用露卡","Applied Luca"),lucaStatus.appliedId,
-            T("槽位","slot"),lucaStatus.appliedSlot);
+        sprintf_s(line,"%s %u  %s %d",T("Đã áp dụng Luca","Applied Luca"),lucaStatus.appliedId,
+            T("ô","slot"),lucaStatus.appliedSlot);
         ImGui::TextDisabled("%s",line);
     }
     if(!lucaStatus.applyMessage.empty()) {
@@ -910,40 +883,40 @@ void DrawAppearancePage() {
             if(i) slotText+=", ";
             slotText+=std::to_string(lucaStatus.slots[i]);
         }
-        ImGui::TextDisabled(T("星球树槽位：%s","Planet tree slots: %s"),slotText.c_str());
+        ImGui::TextDisabled(T("Ô cây hành tinh: %s","Planet tree slots: %s"),slotText.c_str());
     }
     if(lucaStatus.applyFaulted)
-        Note("露卡应用已停止：原生访问异常。","Luca apply stopped after a native access fault.");
+        Note("Áp dụng Luca đã dừng: lỗi truy cập native.","Luca apply stopped after a native access fault.");
     else if(!lucaStatus.applyAvailable&&lucaStatus.initialized)
-        Note("露卡应用不可用（需要进入有星球树的星球场景，并读取一次列表/探测以初始化）。",
+        Note("Áp dụng Luca không khả dụng (cần vào hành tinh có cây hành tinh, và đọc danh sách hoặc chạy dò để khởi tạo).",
             "Luca apply unavailable (enter a planet with a planet tree, and load the list or run the probe to initialize).");
     ImGui::Spacing();
     ImGui::BeginDisabled(!lucaCanQuery||lucaStatus.probeRunning);
     if(Button("probe-luca",
-        lucaStatus.probeRunning?"正在探测运行时 API…":"导出露卡 API 探测报告",
+        lucaStatus.probeRunning?"Đang dò API runtime...":"Xuất báo cáo dò API Luca",
         lucaStatus.probeRunning?"Probing runtime API...":"Export Luca API probe report",
         false,ImVec2(-1,0))) luca.RequestProbe();
     ImGui::EndDisabled();
     if(lucaStatus.probeRunning)
-        Note("正在枚举运行时类/方法/配置表…","Enumerating runtime classes, methods and config tables...");
+        Note("Đang liệt kê lớp/phương thức/bảng cấu hình runtime...","Enumerating runtime classes, methods and config tables...");
     else if(lucaStatus.probeFailed&&!lucaStatus.probeMessage.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::PushTextWrapPos();
-        ImGui::TextUnformatted((std::string(T("探测失败：","Probe failed: "))+lucaStatus.probeMessage).c_str());
+        ImGui::TextUnformatted((std::string(T("Dò thất bại: ","Probe failed: "))+lucaStatus.probeMessage).c_str());
         ImGui::PopTextWrapPos(); ImGui::PopStyleColor();
     }
     else if(lucaStatus.probeDone) {
-        ImGui::TextDisabled(T("探测完成：类 %u，成员 %u","Probe done: %u classes, %u members"),
+        ImGui::TextDisabled(T("Dò xong: %u lớp, %u thành viên","Probe done: %u classes, %u members"),
             lucaStatus.probeClasses,lucaStatus.probeMembers);
         if(!lucaStatus.probeFile.empty())
             ImGui::TextWrapped("%s",lucaStatus.probeFile.c_str());
     }
-    Hint("配置表名称在本机解密后才可读取；探测报告只写入本地文件，不发送网络请求。",
+    Hint("Tên bảng cấu hình chỉ đọc được sau khi giải mã trên máy; báo cáo dò chỉ ghi file cục bộ, không gửi request mạng.",
         "Config names exist only decrypted at runtime; the probe writes a local text file and sends no network requests.");
-    Note("“应用”只在本机改星球树的露卡果实并切换对应的星球水景/河流效果，不会向服务器发送请求，也不会保存到账号；切换场景/服务器同步/重登后可能恢复，可再次应用或点击恢复。",
+    Note("“Áp dụng” chỉ đổi trái Luca của cây hành tinh và hiệu ứng nước sông/biển hành tinh tương ứng trên máy, không gửi request lên server, cũng không lưu vào tài khoản; đổi cảnh/đồng bộ server/đăng nhập lại có thể khôi phục, cứ áp dụng lại hoặc bấm khôi phục.",
         "Apply changes the planet tree's Luca fruit and its planet water/river environment locally only; it sends nothing to the server and is not saved to the account. Scene changes, server sync or relog may reset it; apply again or restore.");
     EndCard();
-    Card("uid-display","UID 显示","UID display");
+    Card("uid-display","UID hiển thị","UID display");
     char digits[21]{};
     preferences.uidDraft.copy(digits,sizeof(digits)-1);
     auto request=[&](bool enabled) {
@@ -955,24 +928,24 @@ void DrawAppearancePage() {
     auto settings=uidDisplay.Settings(); auto status=uidDisplay.Status(); bool enabled=settings.enabled;
     bool valid=ValidDisplayUid(digits);
     ImGui::BeginDisabled(!status.available||(!enabled&&!valid));
-    if(Toggle("uid-enabled","自定义右下角 UID","Customize bottom-right UID",enabled)) request(enabled);
+    if(Toggle("uid-enabled","Tùy chỉnh UID góc dưới phải","Customize bottom-right UID",enabled)) request(enabled);
     ImGui::EndDisabled();
-    ImGui::TextUnformatted(T("显示内容","Display value")); ImGui::SetNextItemWidth(-1);
+    ImGui::TextUnformatted(T("Nội dung hiển thị","Display value")); ImGui::SetNextItemWidth(-1);
     if(ImGui::InputText("##uid-value",digits,sizeof(digits),ImGuiInputTextFlags_CallbackCharFilter,
         [](ImGuiInputTextCallbackData* data) -> int { return data->EventChar<'0'||data->EventChar>'9'; }))
         Remember(preferences.uidDraft,std::string(digits));
     valid=ValidDisplayUid(digits);
-    Hint("支持 1~10 位数字，保留前导零。","Use 1~10 digits. Leading zeros are preserved.");
-    ImGui::Spacing(); ImGui::TextDisabled(T("预览","Preview"));
+    Hint("Hỗ trợ 1~10 chữ số, giữ số 0 ở đầu.","Use 1~10 digits. Leading zeros are preserved.");
+    ImGui::Spacing(); ImGui::TextDisabled(T("Xem trước","Preview"));
     ImGui::TextColored(Accent,"UID: %s",digits); ImGui::Spacing();
     float w=(ImGui::GetContentRegionAvail().x-10)/2;
     ImGui::BeginDisabled(!status.available||!valid);
-    if(Button("apply-uid","应用","Apply",true,ImVec2(w,0))) request(true);
+    if(Button("apply-uid","Áp dụng","Apply",true,ImVec2(w,0))) request(true);
     ImGui::EndDisabled(); ImGui::SameLine();
-    if(Button("restore-uid","恢复原始显示","Restore original",false,ImVec2(w,0))) request(false);
-    if(!valid) Note("请输入 1~10 位数字。","Enter 1~10 digits.");
-    else if(settings.enabled) Note(status.applied?"已应用到右下角显示。":"等待 UID 界面刷新。",status.applied?"Applied to the bottom-right label.":"Waiting for the UID display to refresh.");
-    Note("仅修改本地显示。","Changes the local display only."); EndCard();
+    if(Button("restore-uid","Khôi phục hiển thị gốc","Restore original",false,ImVec2(w,0))) request(false);
+    if(!valid) Note("Nhập 1~10 chữ số.","Enter 1~10 digits.");
+    else if(settings.enabled) Note(status.applied?"Đã áp dụng lên hiển thị góc dưới phải.":"Chờ giao diện UID làm mới.",status.applied?"Applied to the bottom-right label.":"Waiting for the UID display to refresh.");
+    Note("Chỉ sửa hiển thị trên máy.","Changes the local display only."); EndCard();
 }
 bool NavButton(const char* id,const char* label,bool selected,ImVec2 size) {
     ImGui::PushStyleColor(ImGuiCol_Button,selected?NavigationSelected:ImVec4(0,0,0,0));
@@ -1028,12 +1001,12 @@ void DrawPanel(const char* renderer) {
         if(ImGui::Begin("FPS##PetitPlanetHUD",nullptr,hudFlags)) {
             if(preferences.showFpsIndicator) {
                 ImGui::TextColored(Accent,"%.1f FPS",ImGui::GetIO().Framerate);
-                if(fpsUnlockActive) { ImGui::SameLine(); ImGui::TextDisabled("%s",T("已解锁","Unlocked")); }
+                if(fpsUnlockActive) { ImGui::SameLine(); ImGui::TextDisabled("%s",T("Đã mở khóa","Unlocked")); }
             }
             if(showAutomation) {
                 bool active=farPickupEnabled||collection.Settings().enabled;
-                ImGui::TextColored(active?Connected:ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),"%s: %s  [%s]",T("自动化","Automation"),
-                    active?T("开启","On"):T("关闭","Off"),HotkeyName(automationHotkey.load()).c_str());
+                ImGui::TextColored(active?Connected:ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),"%s: %s  [%s]",T("Tự động","Automation"),
+                    active?T("Bật","On"):T("Tắt","Off"),HotkeyName(automationHotkey.load()).c_str());
             }
         }
         ImGui::End(); ImGui::PopStyleVar();
@@ -1063,9 +1036,9 @@ void DrawPanel(const char* renderer) {
         auto header=ImGui::GetCursorScreenPos(); float y=ImGui::GetCursorPosY(),right=ImGui::GetWindowContentRegionMax().x;
         auto draw=ImGui::GetWindowDrawList();
         DrawIrisBrand(*draw,header);
-        ImGui::SetCursorPos(ImVec2(right-161,y+2));
-        if(NavButton("lang-zh","中文",ui::language==ui::Language::Chinese,ImVec2(54,30))) {
-            ui::language=ui::Language::Chinese; Remember(preferences.english,false);
+        ImGui::SetCursorPos(ImVec2(right-156,y+2));
+        if(NavButton("lang-vi","VI",ui::language==ui::Language::Vietnamese,ImVec2(49,30))) {
+            ui::language=ui::Language::Vietnamese; Remember(preferences.english,false);
         }
         ImGui::SameLine(0,3);
         if(NavButton("lang-en","EN",ui::language==ui::Language::English,ImVec2(49,30))) {
@@ -1081,7 +1054,6 @@ void DrawPanel(const char* renderer) {
             ImGui::PopID();
         }
         ImGui::Spacing();
-        DrawFreeSoftwareNotice();
         const float footerWidth=ImGui::GetContentRegionAvail().x;
         float footerHeight=30.f;
         if(!s.error.empty()) {
@@ -1102,11 +1074,11 @@ void DrawPanel(const char* renderer) {
         auto p=ImGui::GetCursorScreenPos(); bool connected=s.runtimeReady&&alive;
         draw->AddCircleFilled(ImVec2(p.x+4,p.y+10),3,ImGui::GetColorU32(connected&&!saveFailed?Connected:Attention),12);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX()+15);
-        const char* status=connected?T("已连接","Connected"):T("等待游戏","Waiting for game");
-        if(saveFailed) status=T("保存失败，正在重试","Save failed, retrying");
+        const char* status=connected?T("Đã kết nối","Connected"):T("Chờ game","Waiting for game");
+        if(saveFailed) status=T("Lưu thất bại, đang thử lại","Save failed, retrying");
         ImGui::TextDisabled("%s",status);
-        if(!s.error.empty()) { ImGui::SameLine(); if(Button("retry-runtime","重新连接","Reconnect")) state.Push({Action::Retry}); }
-        const char* footer=T("Insert  显示 / 隐藏","Insert  Show / hide");
+        if(!s.error.empty()) { ImGui::SameLine(); if(Button("retry-runtime","Kết nối lại","Reconnect")) state.Push({Action::Retry}); }
+        const char* footer=T("Insert  Hiện / ẩn","Insert  Show / hide");
         ImGui::SameLine(); ImGui::SetCursorPosX(right-ImGui::CalcTextSize(footer).x); ImGui::TextDisabled("%s",footer);
         if(!s.error.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text,Attention);

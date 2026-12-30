@@ -758,7 +758,7 @@ void UpdateOutfitCatalog(ULONGLONG now) {
         OutfitPauseOrOwned("No player outfit rows matched the catalog filters");
         return;
     }
-    // Classify each entry once so the list can filter by 服装 / 发型 / 瞳型.
+    // Classify each entry once so the list can filter by clothing / hair / eyes.
     if(outfitApi.getAppearanceAttrib&&outfitBuild.entries.size()<=4000) {
         unsigned hair{},eyes{},other{};
         for(auto& entry:outfitBuild.entries) {

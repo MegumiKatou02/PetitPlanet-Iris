@@ -380,7 +380,7 @@ void FarPickupTick() {
         AdvanceAxePipeline(s,now);
         ObserveRangeTargets(s,now);
         if(std::any_of(farRun.pending.begin(),farRun.pending.end(),[](const auto& w){return w.kind==CollectKind::Water||w.kind==CollectKind::Flower;})) {
-            s.status="Waiting for flower harvest / watering state / 等待采花或浇水状态同步"; PublishFarPickup(s); return;
+            s.status="Waiting for flower harvest / watering state / chờ đồng bộ trạng thái hái hoa hoặc tưới nước"; PublishFarPickup(s); return;
         }
         if(menuVisible||!CollectForeground()||autoReelEnabled||(GetAsyncKeyState(VK_LBUTTON)&0x8000)) {
             s.status=menuVisible?"Paused: hide menu":autoReelEnabled?"Paused: turn off fishing assist":"Paused: focus/manual input";
@@ -533,7 +533,7 @@ void FarPickupTick() {
                     !ReadAssistHeld(player,held,make)||held!=CollectKind::Water||!make||
                     !TryInvokeValue(waterApi.heldItem,nullptr,args,waterItem)||!waterItem) {
                     rangeCooldown.Reserve(guid,EspSerial(target.entity),now,3000,distance,false);
-                    s.status="Watering: hold a watering can or enable automatic tools / 请手持浇水壶或开启自动切换工具";
+                    s.status="Watering: hold a watering can or enable automatic tools / hãy cầm bình tưới hoặc bật tự đổi công cụ";
                     continue;
                 }
                 auto prepared=PreparePlantPosition(player,target,now);
@@ -541,7 +541,7 @@ void FarPickupTick() {
                 if(prepared==AxePositionResult::Rejected) {
                     farRun.plantFocus=0; farRun.plantSettleUntil=0;
                     rangeCooldown.Reserve(guid,EspSerial(target.entity),now,5000,distance,false);
-                    s.status="No usable watering position / 未找到可用浇水位置"; continue;
+                    s.status="No usable watering position / không tìm thấy vị trí tưới khả dụng"; continue;
                 }
                 distance=target.distance;
             }
@@ -551,7 +551,7 @@ void FarPickupTick() {
                 if(prepared==AxePositionResult::Rejected) {
                     farRun.plantFocus=0; farRun.plantSettleUntil=0;
                     rangeCooldown.Reserve(guid,EspSerial(target.entity),now,5000,distance,false);
-                    s.status="No usable flower picking position / 未找到可用采花位置"; continue;
+                    s.status="No usable flower picking position / không tìm thấy vị trí hái hoa khả dụng"; continue;
                 }
                 distance=target.distance;
             }

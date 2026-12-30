@@ -27,25 +27,25 @@ inline constexpr auto Connected = Rgb(0xA2DABF);
 inline constexpr auto Attention = Rgb(0xF0BC7C);
 }
 
-enum class Language { Chinese,English };
+enum class Language { Vietnamese,English };
 enum class Page { General,Esp,Collection,Misc,Appearance,Count };
-inline Language language=Language::Chinese;
+inline Language language=Language::Vietnamese;
 inline Page page=Page::General;
-inline const char* T(const char* zh,const char* en) { return language==Language::Chinese?zh:en; }
-inline std::string Label(const char* id,const char* zh,const char* en) { return std::string(T(zh,en))+"###"+id; }
+inline const char* T(const char* vi,const char* en) { return language==Language::Vietnamese?vi:en; }
+inline std::string Label(const char* id,const char* vi,const char* en) { return std::string(T(vi,en))+"###"+id; }
 inline const char* PageName(Page value) {
     switch(value) {
-    case Page::General:return T("通用","General");
-    case Page::Esp:return T("透视","ESP");
-    case Page::Collection:return T("自动化","Automation");
-    case Page::Misc:return T("杂项","Misc");
-    default:return T("外观","Appearance");
+    case Page::General:return T("Chung","General");
+    case Page::Esp:return T("ESP","ESP");
+    case Page::Collection:return T("Tự động","Automation");
+    case Page::Misc:return T("Khác","Misc");
+    default:return T("Ngoại hình","Appearance");
     }
 }
 inline bool LoadFonts() {
     auto& io=ImGui::GetIO(); char windowsPath[MAX_PATH]{};
-    // ImGui keeps this pointer until the atlas is built. ChineseFull alone
-    // excludes Hangul, Vietnamese extended Latin and CJK compatibility forms.
+    // ImGui keeps this pointer until the atlas is built. The CJK glyph ranges
+    // stay because game data names (Luca/outfit/card names) can be Chinese.
     static const ImWchar ranges[]={
         0x0020,0x024F, 0x0300,0x052F, 0x1100,0x11FF, 0x1E00,0x1EFF,
         0x2000,0x26FF, 0x3000,0x318F, 0x31F0,0x31FF, 0x3400,0x9FFF,

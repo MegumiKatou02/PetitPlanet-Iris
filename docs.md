@@ -13,7 +13,7 @@ File này tóm tắt mọi thứ cần biết để bắt đầu session mới: 
 **Iris (PetitPlanetGM)** là một panel overlay trong game (Dear ImGui, render bằng hook DXGI Present) cho **Petit Planet PC** (Unity, IL2CPP, x64). Repo này là bản DLL C++ (`PetitPlanetGM.dll`) + launcher (`GMStart.exe`) inject DLL vào tiến trình game.
 
 - Ngôn ngữ: C++20, MSVC / Windows SDK, x64 Release.
-- UI: ImGui (vendored ở `vendor/imgui`), 2 ngôn ngữ zh/en, mở/đóng bằng phím **Insert** trong cửa sổ game.
+- UI: ImGui (vendored ở `vendor/imgui`), 2 ngôn ngữ vi/en (mặc định tiếng Việt; nút **VI / EN** góc trên phải, lưu qua `language_english`), mở/đóng bằng phím **Insert** trong cửa sổ game. Không còn UI tiếng Trung; bảng "This software is free..." đã bị xoá. Font vẫn giữ dải glyph CJK vì tên dữ liệu game (Luca, trang phục, thẻ bài) có thể là tiếng Trung.
 - Các trang menu (`ui::Page` trong `src/menu_ui.hpp`): **General**, **ESP**, **Collection**, **Misc**, **Appearance**.
 - Tính năng hiện có: FPS unlock, time scale, teleport, hotkey menu, load limit, ESP (entity/card), collection automation (auto drop, pickup, collect, collection assist, auto cook), fishing assist, dialogue skip/auto, build zoom, unstuck, UID display, local outfit (clothes/hair/eyes), và **Luca fruit** (local fruit + nước/sông hành tinh).
 - Mọi thứ liên quan thay đổi dữ liệu account đều phải **client-only** (không gửi request server), Restore phải trả về đúng trạng thái ban đầu, và UI phải nói rõ "client-only / not sent to server".
@@ -140,7 +140,7 @@ Operator muốn đổi **quả Luca trên cây hành tinh** thành một Luca b�
 
 Trạng thái: **DONE và đã được Operator test thực tế** — bấm Apply là quả đổi + nước đổi ngay; bấm Restore original là về cũ ngay lập tức.
 
-### 7.2 UI (trang Appearance → card "Luca fruit" / "露卡果实")
+### 7.2 UI (trang Appearance → card "Trái Luca" / "Luca fruit")
 
 - Nút **Load Luca list** (`luca.RequestCatalog()`): đọc bảng config `BLucaHeartCfg` (lucaId + tên) vào catalog local (`luca.hpp`), hỗ trợ search theo tên/ID.
 - Ô **Luca ID** nhập tay 1..4294967295 + nút **Look up name** (`RequestNameLookup(id)`).
