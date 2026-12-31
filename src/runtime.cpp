@@ -475,7 +475,9 @@ void TickImpl() {
                 continue;
             }
             if(c.action==Action::ApplyLuca) {
-                unsigned code=GuardApplyLuca(c.lucaId);
+                std::vector<uint32_t> ids=c.lucaIds;
+                if(ids.empty()&&c.lucaId) ids.push_back(c.lucaId);
+                unsigned code=GuardApplyLuca(ids);
                 if(code) Log("[LUCA] Apply native fault: 0x%08X",code);
                 continue;
             }

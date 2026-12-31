@@ -589,22 +589,29 @@ struct LucaHeartSnapshot {
     bool isPtPlayed{};
 };
 
+struct LucaPatchedEntry {
+    Ptr object{};
+    int32_t originalSlot{};
+    uint32_t originalId{};
+    bool originalActive{};
+};
+
 struct LucaApplyState {
     bool captured{};
     std::vector<uint32_t> originalLayout;
-    uint32_t appliedId{};
-    int32_t appliedSlot{-1};
+    uint32_t appliedId{};            // first applied id (legacy single-fruit view)
+    int32_t appliedSlot{-1};         // slot of the first applied id
+    std::vector<uint32_t> appliedIds;
+    std::vector<int32_t> appliedSlots;
     bool applied{};
-    // Direct LucaDataList entry edit (used when ApplySlotLucaBall does not
+    // Direct LucaDataList entry edits (used when ApplySlotLucaBall does not
     // accept the change). Remember the original entry values for restore.
-    Ptr patchedObject{};
-    int32_t patchedOriginalSlot{};
-    uint32_t patchedOriginalId{};
-    bool patchedOriginalActive{};
+    std::vector<LucaPatchedEntry> patchedEntries;
     // Heart (environment/water) apply: record what the game had equipped so
     // restore can put the heart state back exactly.
     bool heartApplied{};
     uint32_t heartAppliedId{};
+    std::vector<uint32_t> heartAppliedIds;
     std::vector<uint32_t> heartOriginalEquipped;
     std::vector<uint32_t> heartOriginalActivated;
     bool heartOriginalActivatedCaptured{};
@@ -688,9 +695,12 @@ void LucaPublishApply() {
             if(LucaReadUIntList(list,live,64)) slots=std::move(live);
         }
     }
-    luca.SetApply(lucaApplyApi.resolved&&!lucaApplyApi.faulted&&!lucaApi.faulted,
-        lucaApply.applied,lucaApply.appliedId,lucaApply.appliedSlot,lucaApply.captured,
-        std::move(slots),lucaApply.message,GetTickCount64());
+    int32_t unlockedSlots=-1;
+    if(lucaApplyApi.resolved&&!lucaApplyApi.faulted&&lucaApplyApi.getUnlockedSlotNum)
+        TryInvokeValue(lucaApplyApi.getUnlockedSlotNum,nullptr,nullptr,unlockedSlots);
+    luca.SetApplyMany(lucaApplyApi.resolved&&!lucaApplyApi.faulted&&!lucaApi.faulted,
+        lucaApply.applied,lucaApply.appliedIds,lucaApply.appliedSlots,lucaApply.captured,
+        std::move(slots),unlockedSlots,lucaApply.message,GetTickCount64());
 }
 
 bool EnsureLucaApply() {
@@ -1197,6 +1207,8 @@ bool LucaHeartApply(uint32_t id,uint32_t slot,std::string& note) {
     bool confirmed=check&&check->equipped&&check->slot==slot;
     lucaApply.heartApplied=true;
     lucaApply.heartAppliedId=id;
+    if(std::find(lucaApply.heartAppliedIds.begin(),lucaApply.heartAppliedIds.end(),id)==lucaApply.heartAppliedIds.end())
+        lucaApply.heartAppliedIds.push_back(id);
     note=std::string("heart equipped=")+(confirmed?"confirmed":"not confirmed")+
         " slot="+std::to_string(slot)+" executed="+(executed?"yes":"no")+
         " equipped=["+LucaJoinIds(equippedAfter)+"]"+activatedNote;
@@ -1270,76 +1282,22 @@ void LucaHeartRestore(std::string& note) {
         restored?1:0,executed?1:0,LucaJoinIds(equippedAfter).c_str());
     lucaApply.heartApplied=false;
     lucaApply.heartAppliedId=0;
+    lucaApply.heartAppliedIds.clear();
     lucaApply.heartOriginalEquipped.clear();
     lucaApply.heartOriginalSnaps.clear();
 }
 
-void ApplyLucaCore(uint32_t id) {
-    if(!EnsureLucaApply()||lucaApplyApi.faulted) {
-        lucaApply.message=lucaApplyApi.error.empty()?lucaApply.message:lucaApplyApi.error;
-        LucaPublishApply();
-        return;
-    }
-    if(!ValidLucaId(id)) {
-        lucaApply.message="Invalid Luca id";
-        LucaPublishApply();
-        return;
-    }
-    ThreadScope scope(InLuca);
-    if(!scope.entered) return;
-    Ptr tree{};
-    if(!TryInvokeObject(lucaApplyApi.getTree,nullptr,nullptr,tree)||!tree) {
-        lucaApply.message="No planet tree in the current scene; go to your planet first";
-        LucaPublishApply();
-        return;
-    }
-    std::vector<uint32_t> layout;
-    std::vector<LucaSlotInfo> infos;
-    bool readable=LucaReadTreeState(tree,layout,infos);
-    if(!readable) {
-        lucaApply.message="Planet tree Luca state could not be read; nothing changed";
-        LucaPublishApply();
-        return;
-    }
-    if(!lucaApply.captured) {
-        if(!layout.empty()) {
-            lucaApply.originalLayout=layout;
-            lucaApply.captured=true;
-        } else {
-            lucaApply.message="Original slot layout is empty; restore snapshot not captured";
-        }
-    }
-    // Pick the slot that already shows this id, else the first empty slot
-    // within the unlocked range, else the first empty slot, else slot 0.
-    int32_t unlockedSlots=-1;
-    if(lucaApplyApi.getUnlockedSlotNum)
-        TryInvokeValue(lucaApplyApi.getUnlockedSlotNum,nullptr,nullptr,unlockedSlots);
-    int32_t targetSlot=0;
-    if(!layout.empty()) {
-        targetSlot=-1;
-        for(size_t i=0;i<layout.size();++i) {
-            if(layout[i]==id) { targetSlot=static_cast<int32_t>(i); break; }
-        }
-        if(targetSlot<0) {
-            size_t emptyLimit=unlockedSlots>0
-                ?std::min<size_t>(layout.size(),static_cast<size_t>(unlockedSlots))
-                :layout.size();
-            for(size_t i=0;i<emptyLimit;++i) {
-                if(layout[i]==0) { targetSlot=static_cast<int32_t>(i); break; }
-            }
-        }
-        if(targetSlot<0) {
-            for(size_t i=0;i<layout.size();++i) {
-                if(layout[i]==0) { targetSlot=static_cast<int32_t>(i); break; }
-            }
-        }
-        if(targetSlot<0) targetSlot=0;
-    }
-    Log("[LUCA] apply target id=%u layout=%zu unlocked=%d slot=%d",id,layout.size(),unlockedSlots,targetSlot);
+// Applies one fruit to one slot on the planet tree. Returns 1 when the tree
+// confirmed it via ApplySlotLucaBall, 2 when confirmed after a local
+// LucaDataList edit, 0 when it did not take.
+int ApplyOneLucaSlot(Ptr tree,uint32_t id,int32_t targetSlot,std::string& failure) {
     int32_t slotArg=targetSlot;
     uint32_t idArg=id;
     Ptr args[]={&slotArg,&idArg};
     Ptr ignored{};
+    std::vector<uint32_t> layout;
+    std::vector<LucaSlotInfo> infos;
+    LucaReadTreeState(tree,layout,infos);
     bool called=TryInvokeObject(lucaApplyApi.applySlot,tree,args,ignored);
     std::vector<uint32_t> afterLayout;
     std::vector<LucaSlotInfo> afterInfos;
@@ -1347,7 +1305,6 @@ void ApplyLucaCore(uint32_t id) {
     bool confirmed=called&&afterOk&&
         (LucaLayoutContains(afterLayout,targetSlot,id)||LucaDataContains(afterInfos,targetSlot,id));
     bool ballCalled=false;
-    int confirmMode=0; // 1 = ApplySlotLucaBall, 2 = ticket list edit
     bool patchedList=false;
     bool temporaryCalled=false;
     if(!confirmed&&called) {
@@ -1380,25 +1337,29 @@ void ApplyLucaCore(uint32_t id) {
             memcpy(&list,bytes+lucaApplyApi.treeDataListOffset,sizeof(list));
             if(list&&OutfitReadable(list)) {
                 Ptr chosen{};
+                for(const auto& info:afterInfos) {
+                    if(info.object&&info.slot==targetSlot) { chosen=info.object; break; }
+                }
                 for(const auto& info:infos) {
+                    if(chosen) break;
                     if(info.object&&info.slot==targetSlot) { chosen=info.object; break; }
                 }
                 if(!chosen) {
                     Log("[LUCA] apply id=%u slot=%d has no LucaData entry to patch; skipped fallback patch",id,targetSlot);
                 }
                 if(chosen) {
-                    if(!lucaApply.patchedObject) {
+                    bool known=false;
+                    for(const auto& entry:lucaApply.patchedEntries)
+                        if(entry.object==chosen) { known=true; break; }
+                    if(!known) {
                         // Record the entry's original values once so restore can
                         // put them back.
-                        LucaSlotInfo original{};
+                        LucaPatchedEntry original{};
                         original.object=chosen;
-                        memcpy(&original.slot,static_cast<unsigned char*>(chosen)+lucaApplyApi.slotIdxOffset,sizeof(original.slot));
-                        memcpy(&original.id,static_cast<unsigned char*>(chosen)+lucaApplyApi.idOffset,sizeof(original.id));
-                        memcpy(&original.active,static_cast<unsigned char*>(chosen)+lucaApplyApi.activateOffset,sizeof(original.active));
-                        lucaApply.patchedObject=chosen;
-                        lucaApply.patchedOriginalSlot=original.slot;
-                        lucaApply.patchedOriginalId=original.id;
-                        lucaApply.patchedOriginalActive=original.active;
+                        memcpy(&original.originalSlot,static_cast<unsigned char*>(chosen)+lucaApplyApi.slotIdxOffset,sizeof(original.originalSlot));
+                        memcpy(&original.originalId,static_cast<unsigned char*>(chosen)+lucaApplyApi.idOffset,sizeof(original.originalId));
+                        memcpy(&original.originalActive,static_cast<unsigned char*>(chosen)+lucaApplyApi.activateOffset,sizeof(original.originalActive));
+                        lucaApply.patchedEntries.push_back(original);
                     }
                     memcpy(static_cast<unsigned char*>(chosen)+lucaApplyApi.slotIdxOffset,
                         &targetSlot,sizeof(targetSlot));
@@ -1417,51 +1378,185 @@ void ApplyLucaCore(uint32_t id) {
                     if(lucaApplyApi.applySlot)
                         TryInvokeObject(lucaApplyApi.applySlot,tree,args,ignored);
                     afterOk=LucaReadTreeState(tree,afterLayout,afterInfos);
-                    confirmMode=(afterOk&&
-                        (LucaLayoutContains(afterLayout,targetSlot,id)||LucaDataContains(afterInfos,targetSlot,id)))?2:0;
+                    confirmed=afterOk&&
+                        (LucaLayoutContains(afterLayout,targetSlot,id)||LucaDataContains(afterInfos,targetSlot,id));
                 }
             }
         }
     }
-    if(confirmed) {
-        lucaApply.applied=true;
-        lucaApply.appliedId=id;
-        lucaApply.appliedSlot=targetSlot;
-        lucaApply.message="Local Luca applied (client-only; not sent to the server)";
-    } else if(confirmMode==2) {
-        // The tree data now holds the id and the ball rebuild was requested,
-        // but confirmation is from our own list edit, so say so plainly.
-        lucaApply.applied=true;
-        lucaApply.appliedId=id;
-        lucaApply.appliedSlot=targetSlot;
-        lucaApply.message="LucaDataList updated locally and SetLucaBall called; the tree did not accept it via ApplySlotLucaBall (client-only, verify in-game)";
-    } else if(patchedList||called) {
-        lucaApply.applied=false;
-        lucaApply.message=patchedList
-            ? "LucaDataList patched locally but readback did not confirm the fruit"
-            : (ballCalled
-                ? "ApplySlotLucaBall + SetLucaBall called but the planet tree did not confirm the fruit"
-                : "ApplySlotLucaBall called but the planet tree did not confirm the fruit");
-    } else {
-        lucaApply.applied=false;
-        lucaApply.message="ApplySlotLucaBall call failed";
-    }
-    Log("[LUCA] apply id=%u slot=%d called=%d temp=%d setBall=%d patched=%d confirmed=%d mode=%d layout=%zu",
-        id,targetSlot,called?1:0,temporaryCalled?1:0,ballCalled?1:0,patchedList?1:0,confirmed?1:0,confirmMode,afterLayout.size());
-    if(lucaApply.applied) {
-        // Drive the planet environment (river/water) by equipping the heart in
-        // the game's local LucaHeartData and re-running its effect controller.
-        std::string heartNote;
-        try { LucaHeartApply(id,static_cast<uint32_t>(targetSlot),heartNote); }
-        catch(const std::exception& e) { heartNote=std::string("heart apply exception: ")+e.what(); }
-        if(!heartNote.empty()) lucaApply.message+=" | "+heartNote;
-    }
-    luca.SetApply(true,lucaApply.applied,lucaApply.appliedId,lucaApply.appliedSlot,
-        lucaApply.captured,afterLayout.empty()?layout:afterLayout,lucaApply.message,GetTickCount64());
+    Log("[LUCA] apply id=%u slot=%d called=%d temp=%d setBall=%d patched=%d confirmed=%d layout=%zu",
+        id,targetSlot,called?1:0,temporaryCalled?1:0,ballCalled?1:0,patchedList?1:0,confirmed?1:0,afterLayout.size());
+    if(confirmed) return patchedList?2:1;
+    if(patchedList) failure="LucaDataList patched locally but readback did not confirm the fruit";
+    else if(called&&ballCalled) failure="ApplySlotLucaBall + SetLucaBall called but the planet tree did not confirm the fruit";
+    else if(called) failure="ApplySlotLucaBall called but the planet tree did not confirm the fruit";
+    else failure="ApplySlotLucaBall call failed";
+    return 0;
 }
 
-unsigned GuardApplyLuca(uint32_t id) {
-    __try { ApplyLucaCore(id); return 0; }
+void ApplyLucaCore(const std::vector<uint32_t>& requested) {
+    if(!EnsureLucaApply()||lucaApplyApi.faulted) {
+        lucaApply.message=lucaApplyApi.error.empty()?lucaApply.message:lucaApplyApi.error;
+        LucaPublishApply();
+        return;
+    }
+    std::vector<uint32_t> ids;
+    for(uint32_t id:requested) {
+        if(!ValidLucaId(id)) continue;
+        if(std::find(ids.begin(),ids.end(),id)==ids.end()) ids.push_back(id);
+    }
+    if(ids.empty()) {
+        lucaApply.message="Invalid Luca id";
+        LucaPublishApply();
+        return;
+    }
+    ThreadScope scope(InLuca);
+    if(!scope.entered) return;
+    Ptr tree{};
+    if(!TryInvokeObject(lucaApplyApi.getTree,nullptr,nullptr,tree)||!tree) {
+        lucaApply.message="No planet tree in the current scene; go to your planet first";
+        LucaPublishApply();
+        return;
+    }
+    std::vector<uint32_t> layout;
+    std::vector<LucaSlotInfo> infos;
+    bool readable=LucaReadTreeState(tree,layout,infos);
+    if(!readable) {
+        lucaApply.message="Planet tree Luca state could not be read; nothing changed";
+        LucaPublishApply();
+        return;
+    }
+    if(!lucaApply.captured) {
+        if(!layout.empty()) {
+            lucaApply.originalLayout=layout;
+            lucaApply.captured=true;
+        } else {
+            lucaApply.message="Original slot layout is empty; restore snapshot not captured";
+        }
+    }
+    int32_t unlockedSlots=-1;
+    if(lucaApplyApi.getUnlockedSlotNum)
+        TryInvokeValue(lucaApplyApi.getUnlockedSlotNum,nullptr,nullptr,unlockedSlots);
+    // The selection must fit inside the slots the account has unlocked: fruits
+    // already on the tree occupy their slot, the rest need a free unlocked
+    // one. Refuse the whole request instead of silently overfilling.
+    {
+        size_t freeUnlocked=0, neededNew=0;
+        if(!LucaSelectionFitsSlots(layout,unlockedSlots,ids,freeUnlocked,neededNew)) {
+            char text[200]{};
+            sprintf_s(text,"Not enough unlocked Luca slots: selected %zu new fruit(s), only %zu free unlocked slot(s) (tree has %zu total slots); nothing changed",
+                neededNew,freeUnlocked,layout.size());
+            lucaApply.message=text;
+            LucaPublishApply();
+            return;
+        }
+    }
+    // Plan one distinct slot per selected fruit: keep a fruit that already
+    // sits in a slot, fill empty slots (preferring unlocked ones), and refuse
+    // the whole request when the tree has fewer slots than the selection.
+    struct LucaAssignment { uint32_t id; int32_t slot; };
+    std::vector<LucaAssignment> plan;
+    bool enough=true;
+    if(layout.empty()) {
+        if(ids.size()==1) plan.push_back({ids[0],0});
+        else enough=false;
+    } else {
+        std::vector<bool> taken(layout.size(),false);
+        size_t emptyLimit=unlockedSlots>0
+            ?std::min<size_t>(layout.size(),static_cast<size_t>(unlockedSlots))
+            :layout.size();
+        for(uint32_t id:ids) {
+            int32_t found=-1;
+            for(size_t i=0;i<layout.size();++i) {
+                if(!taken[i]&&layout[i]==id) { found=static_cast<int32_t>(i); break; }
+            }
+            if(found<0) {
+                for(size_t i=0;i<emptyLimit;++i) {
+                    if(!taken[i]&&layout[i]==0) { found=static_cast<int32_t>(i); break; }
+                }
+            }
+            if(found<0) {
+                for(size_t i=emptyLimit;i<layout.size();++i) {
+                    if(!taken[i]&&layout[i]==0) { found=static_cast<int32_t>(i); break; }
+                }
+            }
+            if(found<0) { enough=false; break; }
+            taken[static_cast<size_t>(found)]=true;
+            plan.push_back({id,found});
+        }
+    }
+    if(!enough) {
+        char text[160]{};
+        sprintf_s(text,"Not enough planet tree Luca slots for %zu selected fruit(s) (tree has %zu slots); nothing changed",
+            ids.size(),layout.size());
+        lucaApply.message=text;
+        LucaPublishApply();
+        return;
+    }
+    std::vector<uint32_t> appliedIds;
+    std::vector<int32_t> appliedSlots;
+    std::vector<std::string> failures;
+    unsigned patchModeCount{};
+    for(const auto& item:plan) {
+        std::string failure;
+        int mode=ApplyOneLucaSlot(tree,item.id,item.slot,failure);
+        if(mode) {
+            appliedIds.push_back(item.id);
+            appliedSlots.push_back(item.slot);
+            if(mode==2) ++patchModeCount;
+        } else {
+            failures.push_back(std::to_string(item.id)+": "+failure);
+        }
+    }
+    lucaApply.applied=!appliedIds.empty();
+    lucaApply.appliedIds=appliedIds;
+    lucaApply.appliedSlots=appliedSlots;
+    lucaApply.appliedId=appliedIds.empty()?0:appliedIds.front();
+    lucaApply.appliedSlot=appliedSlots.empty()?-1:appliedSlots.front();
+    if(appliedIds.empty()) {
+        lucaApply.message=failures.empty()?"ApplySlotLucaBall call failed":failures.front();
+    } else {
+        lucaApply.message="Local Luca applied";
+        if(appliedIds.size()>1) lucaApply.message+=" x"+std::to_string(appliedIds.size());
+        lucaApply.message+=" (client-only; not sent to the server)";
+        if(patchModeCount)
+            lucaApply.message+=" - "+std::to_string(patchModeCount)+" slot(s) used the local LucaDataList fallback (verify in-game)";
+        if(!failures.empty()) {
+            lucaApply.message+=" - failed "+std::to_string(failures.size())+"/"+std::to_string(plan.size())+": ";
+            for(size_t i=0;i<failures.size();++i) {
+                if(i) lucaApply.message+="; ";
+                lucaApply.message+=failures[i];
+            }
+        }
+    }
+    if(!appliedIds.empty()) {
+        // Drive the planet environment (river/water) by equipping each heart in
+        // the game's local LucaHeartData and re-running its effect controller.
+        std::string lastHeartNote;
+        bool heartOk=true;
+        for(size_t i=0;i<appliedIds.size();++i) {
+            std::string note;
+            bool ok=false;
+            try { ok=LucaHeartApply(appliedIds[i],static_cast<uint32_t>(appliedSlots[i]),note); }
+            catch(const std::exception& e) { note=std::string("heart apply exception: ")+e.what(); }
+            heartOk=heartOk&&ok;
+            if(!note.empty()) lastHeartNote=note;
+        }
+        std::string heartNote=lastHeartNote;
+        if(appliedIds.size()>1&&!lastHeartNote.empty())
+            heartNote="hearts equipped="+std::string(heartOk?"confirmed":"not confirmed")+" ("+
+                std::to_string(appliedIds.size())+") "+lastHeartNote;
+        if(!heartNote.empty()) lucaApply.message+=" | "+heartNote;
+    }
+    std::vector<uint32_t> afterLayout;
+    std::vector<LucaSlotInfo> afterInfos;
+    LucaReadTreeState(tree,afterLayout,afterInfos);
+    luca.SetApplyMany(true,lucaApply.applied,lucaApply.appliedIds,lucaApply.appliedSlots,
+        lucaApply.captured,afterLayout.empty()?layout:afterLayout,unlockedSlots,lucaApply.message,GetTickCount64());
+}
+
+unsigned GuardApplyLuca(const std::vector<uint32_t>& ids) {
+    __try { ApplyLucaCore(ids); return 0; }
     __except(OutfitIsFatal(GetExceptionCode())?EXCEPTION_EXECUTE_HANDLER:EXCEPTION_CONTINUE_SEARCH) {
         unsigned code=GetExceptionCode();
         PublishLucaApplyFault();
@@ -1499,18 +1594,18 @@ void RestoreLucaCore() {
     unsigned failures{};
     unsigned changed{};
     bool unpatched=false;
-    if(lucaApply.patchedObject) {
-        if(OutfitReadable(lucaApply.patchedObject)) {
-            auto* bytes=static_cast<unsigned char*>(lucaApply.patchedObject);
-            memcpy(bytes+lucaApplyApi.slotIdxOffset,&lucaApply.patchedOriginalSlot,sizeof(lucaApply.patchedOriginalSlot));
-            memcpy(bytes+lucaApplyApi.idOffset,&lucaApply.patchedOriginalId,sizeof(lucaApply.patchedOriginalId));
-            memcpy(bytes+lucaApplyApi.activateOffset,&lucaApply.patchedOriginalActive,sizeof(lucaApply.patchedOriginalActive));
+    for(auto& entry:lucaApply.patchedEntries) {
+        if(entry.object&&OutfitReadable(entry.object)) {
+            auto* bytes=static_cast<unsigned char*>(entry.object);
+            memcpy(bytes+lucaApplyApi.slotIdxOffset,&entry.originalSlot,sizeof(entry.originalSlot));
+            memcpy(bytes+lucaApplyApi.idOffset,&entry.originalId,sizeof(entry.originalId));
+            memcpy(bytes+lucaApplyApi.activateOffset,&entry.originalActive,sizeof(entry.originalActive));
             unpatched=true;
             changed++;
-            Log("[LUCA] restore id=%u slot=%d reverted LucaDataList entry",lucaApply.patchedOriginalId,lucaApply.patchedOriginalSlot);
+            Log("[LUCA] restore id=%u slot=%d reverted LucaDataList entry",entry.originalId,entry.originalSlot);
         }
-        lucaApply.patchedObject=nullptr;
     }
+    lucaApply.patchedEntries.clear();
     size_t slots=std::max(layout.size(),lucaApply.originalLayout.size());
     for(size_t i=0;i<slots;++i) {
         uint32_t want=i<lucaApply.originalLayout.size()?lucaApply.originalLayout[i]:0;
@@ -1545,6 +1640,8 @@ void RestoreLucaCore() {
     lucaApply.applied=false;
     lucaApply.appliedId=0;
     lucaApply.appliedSlot=-1;
+    lucaApply.appliedIds.clear();
+    lucaApply.appliedSlots.clear();
     std::string heartNote;
     try { LucaHeartRestore(heartNote); }
     catch(const std::exception& e) { heartNote=std::string("heart restore exception: ")+e.what(); }
@@ -1554,8 +1651,11 @@ void RestoreLucaCore() {
     if(!heartNote.empty()) lucaApply.message+=" | "+heartNote;
     if(failures) lucaApply.message+=" (some calls failed)";
     Log("[LUCA] restore failures=%u restored=%d",failures,restored?1:0);
-    luca.SetApply(true,lucaApply.applied,lucaApply.appliedId,lucaApply.appliedSlot,
-        lucaApply.captured,afterLayout.empty()?layout:afterLayout,lucaApply.message,GetTickCount64());
+    int32_t unlockedSlots=-1;
+    if(lucaApplyApi.getUnlockedSlotNum)
+        TryInvokeValue(lucaApplyApi.getUnlockedSlotNum,nullptr,nullptr,unlockedSlots);
+    luca.SetApplyMany(true,lucaApply.applied,lucaApply.appliedIds,lucaApply.appliedSlots,
+        lucaApply.captured,afterLayout.empty()?layout:afterLayout,unlockedSlots,lucaApply.message,GetTickCount64());
 }
 
 unsigned GuardRestoreLuca() {
@@ -1583,16 +1683,23 @@ void TrackLucaApply() {
         lucaApply.originalLayout=layout;
         lucaApply.captured=true;
     }
-    if(lucaApply.applied&&lucaApply.appliedSlot>=0) {
-        bool still=LucaLayoutContains(layout,lucaApply.appliedSlot,lucaApply.appliedId)||
-            LucaDataContains(infos,lucaApply.appliedSlot,lucaApply.appliedId);
+    if(lucaApply.applied&&!lucaApply.appliedIds.empty()) {
+        bool still=true;
+        for(size_t i=0;i<lucaApply.appliedIds.size();++i) {
+            int32_t slot=i<lucaApply.appliedSlots.size()?lucaApply.appliedSlots[i]:-1;
+            uint32_t id=lucaApply.appliedIds[i];
+            if(slot<0||(!LucaLayoutContains(layout,slot,id)&&!LucaDataContains(infos,slot,id))) { still=false; break; }
+        }
         if(!still) {
             lucaApply.applied=false;
             lucaApply.message="Planet tree no longer shows the applied Luca (scene or server refresh)";
         }
     }
-    luca.SetApply(true,lucaApply.applied,lucaApply.appliedId,lucaApply.appliedSlot,
-        lucaApply.captured,layout,lucaApply.message,GetTickCount64());
+    int32_t unlockedSlots=-1;
+    if(lucaApplyApi.getUnlockedSlotNum)
+        TryInvokeValue(lucaApplyApi.getUnlockedSlotNum,nullptr,nullptr,unlockedSlots);
+    luca.SetApplyMany(true,lucaApply.applied,lucaApply.appliedIds,lucaApply.appliedSlots,
+        lucaApply.captured,layout,unlockedSlots,lucaApply.message,GetTickCount64());
 }
 
 unsigned GuardTrackLuca() {

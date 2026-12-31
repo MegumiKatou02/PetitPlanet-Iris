@@ -769,10 +769,22 @@ void DrawAppearancePage() {
     bool lucaCanApply=snapshot.runtimeReady&&snapshot.playerReady&&alive&&
         !lucaStatus.applyFaulted&&
         (!lucaStatus.initialized||lucaStatus.applyAvailable);
-    auto sendLuca=[&](Action action,uint32_t id) {
-        Command command; command.action=action; command.lucaId=id;
+    auto sendLuca=[&](Action action,const std::vector<uint32_t>& ids) {
+        Command command; command.action=action; command.lucaIds=ids;
+        command.lucaId=ids.empty()?0:ids.front();
         command.playerGuid=snapshot.playerGuid; command.playerSerial=snapshot.playerSerial;
         state.Push(command);
+    };
+    auto lucaIsSelected=[&](uint32_t id) {
+        return std::find(preferences.lucaIds.begin(),preferences.lucaIds.end(),id)!=preferences.lucaIds.end();
+    };
+    auto toggleLucaSelected=[&](uint32_t id) {
+        std::vector<uint32_t> next=preferences.lucaIds;
+        auto it=std::find(next.begin(),next.end(),id);
+        if(it!=next.end()) next.erase(it);
+        else if(next.size()<16) next.push_back(id);
+        Remember(preferences.lucaIds,next);
+        Remember(preferences.lucaId,next.empty()?0:next.front());
     };
     bool lucaBusy=lucaStatus.catalogLoading&&!lucaStatus.catalogReady;
     ImGui::BeginDisabled(!lucaCanQuery||lucaBusy);
@@ -817,9 +829,8 @@ void DrawAppearancePage() {
             label+="###luca";
             label+=std::to_string(entry.id);
             ImGui::PushID(static_cast<int>(entry.id));
-            if(ImGui::Selectable(label.c_str(),preferences.lucaId==entry.id,0,ImVec2(0,20))) {
-                Remember(preferences.lucaId,entry.id);
-                Remember(preferences.lucaManual,std::to_string(entry.id));
+            if(ImGui::Selectable(label.c_str(),lucaIsSelected(entry.id),0,ImVec2(0,20))) {
+                toggleLucaSelected(entry.id);
             }
             ImGui::PopID();
         }
@@ -831,13 +842,28 @@ void DrawAppearancePage() {
             "The Luca list is not loaded. Click the button above to load it.");
         if(!lucaStatus.catalogError.empty()) ImGui::TextDisabled("%s",lucaStatus.catalogError.c_str());
     }
-    const LucaEntry* lucaSelected=nullptr;
-    for(const auto& entry:lucaCatalog) if(entry.id==preferences.lucaId) { lucaSelected=&entry; break; }
-    ImGui::TextDisabled(T("Đã chọn: %s","Selected: %s"),
-        lucaSelected?LucaLabel(*lucaSelected).c_str():T("chưa chọn","none"));
+    auto lucaNameFor=[&](uint32_t id) -> const LucaEntry* {
+        for(const auto& entry:lucaCatalog) if(entry.id==id) return &entry;
+        return nullptr;
+    };
+    ImGui::TextDisabled("%s%zu",T("Đã chọn: ","Selected: "),preferences.lucaIds.size());
+    if(!preferences.lucaIds.empty()) {
+        std::string chosenText;
+        for(size_t i=0;i<preferences.lucaIds.size();++i) {
+            if(i) chosenText+=", ";
+            uint32_t id=preferences.lucaIds[i];
+            const LucaEntry* entry=lucaNameFor(id);
+            chosenText+=entry?LucaLabel(*entry):("ID "+std::to_string(id));
+        }
+        ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::PushTextWrapPos();
+        ImGui::TextUnformatted(chosenText.c_str());
+        ImGui::PopTextWrapPos(); ImGui::PopStyleColor();
+    }
     ImGui::Spacing(); ImGui::TextUnformatted(T("Nhập ID Luca thủ công","Luca ID"));
-    float lucaIdButtonWidth=110.f;
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x-lucaIdButtonWidth-10);
+    float lucaIdButtonWidth=80.f;
+    float lucaIdButtonsWidth=lucaIdButtonWidth*2+ImGui::GetStyle().ItemSpacing.x*2;
+    ImGui::SetNextItemWidth(std::max(40.f,ImGui::GetContentRegionAvail().x-lucaIdButtonsWidth-10));
     if(ImGui::InputText("##luca-id",lucaManual,sizeof(lucaManual),ImGuiInputTextFlags_CallbackCharFilter,
         [](ImGuiInputTextCallbackData* data) -> int { return data->EventChar<'0'||data->EventChar>'9'; }))
         Remember(preferences.lucaManual,std::string(lucaManual));
@@ -850,6 +876,12 @@ void DrawAppearancePage() {
         luca.RequestNameLookup(parsedLuca);
     }
     ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!validLuca||preferences.lucaIds.size()>=16);
+    if(Button("add-luca","Thêm","Add",false,ImVec2(lucaIdButtonWidth,0))) {
+        if(!lucaIsSelected(parsedLuca)) toggleLucaSelected(parsedLuca);
+    }
+    ImGui::EndDisabled();
     if(validLuca&&lucaStatus.nameFound&&lucaStatus.lookedUpId==parsedLuca)
         ImGui::TextDisabled(T("ID %u: %s","ID %u: %s"),lucaStatus.lookedUpId,lucaStatus.lookedUpName.c_str());
     else if(validLuca&&lucaStatus.lookedUpId==parsedLuca)
@@ -857,15 +889,57 @@ void DrawAppearancePage() {
     if(lucaManual[0]&&!validLuca)
         Note("Nhập ID Luca từ 1 đến 4294967295.","Enter a Luca ID from 1 to 4294967295.");
     float lucaButtonWidth=(ImGui::GetContentRegionAvail().x-10)/2;
-    ImGui::BeginDisabled(!lucaCanApply||!validLuca);
-    if(Button("apply-luca","Áp dụng Luca đã chọn","Apply selected Luca",true,ImVec2(lucaButtonWidth,0)))
-        sendLuca(Action::ApplyLuca,validLuca?parsedLuca:preferences.lucaId);
+    bool lucaHasChoice=!preferences.lucaIds.empty()||validLuca;
+    bool lucaSlotBlocked=false;
+    if(lucaStatus.unlockedSlots>0&&!lucaStatus.slots.empty()) {
+        std::vector<uint32_t> candidate=preferences.lucaIds;
+        if(candidate.empty()&&validLuca) candidate.push_back(parsedLuca);
+        size_t freeUnlocked=0, neededNew=0;
+        lucaSlotBlocked=!LucaSelectionFitsSlots(lucaStatus.slots,lucaStatus.unlockedSlots,
+            candidate,freeUnlocked,neededNew);
+        if(lucaSlotBlocked) {
+            char warning[320]{};
+            sprintf_s(warning,T(
+                "Chọn vượt quá số ô Luca đã mở khoá: cần thêm %zu ô nhưng chỉ còn %zu ô trống trong %d ô đã mở (tính cả quả đang trang bị) — hãy bớt quả hoặc mở thêm ô.",
+                "Selection exceeds unlocked Luca slots: %zu more slot(s) needed but only %zu free of %d unlocked slot(s) (equipped fruits included) — remove some or unlock more."),
+                neededNew,freeUnlocked,lucaStatus.unlockedSlots);
+            ImGui::PushStyleColor(ImGuiCol_Text,ImVec4(1.f,0.72f,0.30f,1.f));
+            ImGui::PushTextWrapPos();
+            ImGui::TextUnformatted(warning);
+            ImGui::PopTextWrapPos(); ImGui::PopStyleColor();
+        }
+    }
+    ImGui::BeginDisabled(!lucaCanApply||!lucaHasChoice||lucaSlotBlocked);
+    if(Button("apply-luca","Áp dụng Luca đã chọn","Apply selected Luca",true,ImVec2(lucaButtonWidth,0))) {
+        std::vector<uint32_t> ids=preferences.lucaIds;
+        if(ids.empty()&&validLuca) ids.push_back(parsedLuca);
+        sendLuca(Action::ApplyLuca,ids);
+    }
     ImGui::EndDisabled(); ImGui::SameLine();
     ImGui::BeginDisabled(!lucaCanApply||!lucaStatus.originalCaptured);
-    if(Button("restore-luca","Khôi phục Luca gốc","Restore original",false,ImVec2(lucaButtonWidth,0)))
-        sendLuca(Action::RestoreLuca,0);
+    if(Button("restore-luca","Khôi phục Luca gốc","Restore original",false,ImVec2(lucaButtonWidth,0))) {
+        // After restoring, nothing is selected anymore: clear the list,
+        // the legacy id and the manual ID box.
+        Remember(preferences.lucaIds,std::vector<uint32_t>{});
+        Remember(preferences.lucaId,0u);
+        Remember(preferences.lucaManual,std::string{});
+        lucaManual[0]='\0';
+        lucaManualSynced=0xFFFFFFFFu;
+        sendLuca(Action::RestoreLuca,{});
+    }
     ImGui::EndDisabled();
-    if(lucaStatus.applied) {
+    if(lucaStatus.applied&&!lucaStatus.appliedIds.empty()) {
+        std::string appliedText=T("Đã áp dụng Luca: ","Applied Luca: ");
+        for(size_t i=0;i<lucaStatus.appliedIds.size();++i) {
+            if(i) appliedText+=", ";
+            appliedText+=std::to_string(lucaStatus.appliedIds[i])+" ("+T("ô","slot")+" "+
+                std::to_string(i<lucaStatus.appliedSlots.size()?lucaStatus.appliedSlots[i]:-1)+")";
+        }
+        ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::PushTextWrapPos();
+        ImGui::TextUnformatted(appliedText.c_str());
+        ImGui::PopTextWrapPos(); ImGui::PopStyleColor();
+    } else if(lucaStatus.applied) {
         char line[256]{};
         sprintf_s(line,"%s %u  %s %d",T("Đã áp dụng Luca","Applied Luca"),lucaStatus.appliedId,
             T("ô","slot"),lucaStatus.appliedSlot);
@@ -913,8 +987,8 @@ void DrawAppearancePage() {
     }
     Hint("Tên bảng cấu hình chỉ đọc được sau khi giải mã trên máy; báo cáo dò chỉ ghi file cục bộ, không gửi request mạng.",
         "Config names exist only decrypted at runtime; the probe writes a local text file and sends no network requests.");
-    Note("“Áp dụng” chỉ đổi trái Luca của cây hành tinh và hiệu ứng nước sông/biển hành tinh tương ứng trên máy, không gửi request lên server, cũng không lưu vào tài khoản; đổi cảnh/đồng bộ server/đăng nhập lại có thể khôi phục, cứ áp dụng lại hoặc bấm khôi phục.",
-        "Apply changes the planet tree's Luca fruit and its planet water/river environment locally only; it sends nothing to the server and is not saved to the account. Scene changes, server sync or relog may reset it; apply again or restore.");
+    Note("“Áp dụng” chỉ đổi trái Luca của cây hành tinh và hiệu ứng nước sông/biển hành tinh tương ứng trên máy, không gửi request lên server, cũng không lưu vào tài khoản; có thể chọn nhiều quả miễn là đủ ô trên cây. Đổi cảnh/đồng bộ server/đăng nhập lại có thể khôi phục, cứ áp dụng lại hoặc bấm khôi phục.",
+        "Apply changes the planet tree's Luca fruit and its planet water/river environment locally only; it sends nothing to the server and is not saved to the account. Multiple fruits can be selected as long as the tree has enough slots. Scene changes, server sync or relog may reset it; apply again or restore.");
     EndCard();
     Card("uid-display","UID hiển thị","UID display");
     char digits[21]{};

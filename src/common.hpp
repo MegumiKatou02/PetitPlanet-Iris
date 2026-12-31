@@ -42,7 +42,7 @@ template<class Read> Vec3 ReadPositionOrInvalid(Read read) {
 }
 inline bool ValidScale(float v) { return std::isfinite(v) && v >= 0.f && v <= 10.f; }
 enum class Action { SetScale, RestoreScale, Teleport, SavePosition, ReturnPosition, Retry, UnlockFps, RestoreFps, ApplyOutfit, RestoreOutfit, FlyStep, Unstuck, ApplyLuca, RestoreLuca };
-struct Command { Action action{}; float scale{1}; Vec3 position{}; uint64_t playerGuid{}; uint32_t playerSerial{}; ULONGLONG issued{}; uint32_t outfitId{}; uint32_t lucaId{}; };
+struct Command { Action action{}; float scale{1}; Vec3 position{}; uint64_t playerGuid{}; uint32_t playerSerial{}; ULONGLONG issued{}; uint32_t outfitId{}; uint32_t lucaId{}; std::vector<uint32_t> lucaIds{}; };
 struct Snapshot {
     bool runtimeReady{}, playerReady{}, hasSaved{}, scaleChanged{};
     bool unstuckAvailable{},unstuckReady{};

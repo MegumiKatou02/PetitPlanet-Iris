@@ -143,11 +143,19 @@ Trạng thái: **DONE và đã được Operator test thực tế** — bấm Ap
 ### 7.2 UI (trang Appearance → card "Trái Luca" / "Luca fruit")
 
 - Nút **Load Luca list** (`luca.RequestCatalog()`): đọc bảng config `BLucaHeartCfg` (lucaId + tên) vào catalog local (`luca.hpp`), hỗ trợ search theo tên/ID.
-- Ô **Luca ID** nhập tay 1..4294967295 + nút **Look up name** (`RequestNameLookup(id)`).
-- Nút **Apply selected Luca** (`Action::ApplyLuca`, `Command.lucaId`), nút **Restore original** (`Action::RestoreLuca`) — disabled nếu chưa có snapshot gốc. Hiển thị `applyMessage`, `appliedId/appliedSlot`, `Planet tree slots: ...`.
+- **Chọn nhiều quả**: click trong list để bật/tắt từng quả (`preferences.lucaIds`, tối đa 16, lưu thành `luca_ids=a,b,c`; tương thích ngược `luca_id` cũ). Ô **Luca ID** nhập tay 1..4294967295 + nút **Look up name** (`RequestNameLookup(id)`) và nút **Thêm/Add** để thêm ID thủ công vào danh sách đã chọn.
+- Nút **Apply selected Luca** (`Action::ApplyLuca`, `Command.lucaIds` + `Command.lucaId` legacy), nút **Restore original** (`Action::RestoreLuca`) — disabled nếu chưa có snapshot gốc. Hiển thị `applyMessage`, danh sách `appliedIds/appliedSlots`, `Planet tree slots: ...`.
 - Nút **Export Luca API probe report** (`RequestProbe()` → `GuardLucaProbe` → `RunLucaProbe` ghi `%LOCALAPPDATA%\PetitPlanetGM\luca-probe.txt`). Probe là read-only, gồm: class dump liên quan (tên class/field/method có token), bảng config, và `[Section: Luca apply state]`.
-- Preferences: `preferences.lucaId`, `preferences.lucaManual`.
-- Trong `runtime.cpp` TickImpl: `GuardLucaCatalog(s.heartbeat)`, `GuardLucaNameLookup()`, `GuardTrackLuca()` (refresh `lucaApply` state mỗi tick, read-only), `luca.TakeProbeRequest()` → `GuardLucaProbe()`; `Action::ApplyLuca` → `GuardApplyLuca(id)`, `Action::RestoreLuca` → `GuardRestoreLuca()`.
+- Preferences: `preferences.lucaIds`, `preferences.lucaId` (id đầu tiên, legacy), `preferences.lucaManual`.
+- Trong `runtime.cpp` TickImpl: `GuardLucaCatalog(s.heartbeat)`, `GuardLucaNameLookup()`, `GuardTrackLuca()` (refresh `lucaApply` state mỗi tick, read-only), `luca.TakeProbeRequest()` → `GuardLucaProbe()`; `Action::ApplyLuca` → `GuardApplyLuca(ids)`, `Action::RestoreLuca` → `GuardRestoreLuca()`.
+
+### 7.2b Apply nhiều quả (miễn là đủ slot)
+
+- `ApplyLucaCore(ids)` lập kế hoạch: quả nào đã nằm trên cây thì giữ slot đó, quả mới lấp slot trống (ưu tiên slot đã mở theo `GetUnlockedLucaSlotNum`, rồi slot trống bất kỳ). Nếu số slot của cây (`layout.size()`) ít hơn số quả chọn → **không đổi gì**, báo `Not enough planet tree Luca slots...`.
+- **Giới hạn ô đã mở khoá**: `LucaSelectionFitsSlots(layout, unlockedSlots, selected, freeUnlocked, neededNew)` đếm số ô trống trong `unlockedSlots` ô đầu của layout (quả đang trang bị sẵn chiếm ô của nó, không tính là cần ô mới); chỉ quả chọn chưa có trên cây mới cần ô mới. Nếu `neededNew > freeUnlocked` → runtime **từ chối toàn bộ**, không đổi gì, message `Not enough unlocked Luca slots: ...; nothing changed`; trên UI hiện cảnh báo màu cam và **disable nút Apply** (dùng `lucaStatus.unlockedSlots` + `lucaStatus.slots`), Restore vẫn bấm được.
+- Từng quả được áp dụng độc lập qua `ApplyOneLucaSlot` (ApplySlotLucaBall → SetLucaBallTemporary/SetLucaBall → fallback patch `LucaDataList`; mỗi entry bị patch lưu trong `lucaApply.patchedEntries` để restore). Quả nào fail thì quả khác vẫn áp dụng, message liệt kê phần fail.
+- Heart: `LucaHeartApply` chạy cho từng quả (id, slot), chỉ unequip heart trùng đúng slot đó; `ActivatedLucaHeartList` = tất cả heart đang equip với các id cheat xếp cuối theo thứ tự chọn (hiệu ứng quả cuối thắng). Snapshot gốc vẫn chụp 1 lần ở lần apply đầu; Restore trả lại toàn bộ.
+- Status: `LucaStatus.appliedIds/appliedSlots` (+ `appliedId/appliedSlot` = phần tử đầu); `TrackLucaApply` kiểm từng cặp id/slot còn trên cây.
 
 ### 7.3 Đường quả trên cây (đã hoạt động từ trước)
 

@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -36,6 +37,66 @@ inline bool ParseLucaId(const std::string& text, uint32_t& id) {
     if (!value) return false;
     id = static_cast<uint32_t>(value);
     return true;
+}
+
+// Comma-separated list of Luca ids (saved multi-selection). Empty is valid.
+inline bool ParseLucaIdList(const std::string& text, std::vector<uint32_t>& ids, size_t limit = 16) {
+    ids.clear();
+    size_t start = 0;
+    while (start <= text.size()) {
+        const size_t comma = text.find(',', start);
+        const std::string token = text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        if (!token.empty()) {
+            uint32_t id = 0;
+            if (!ParseLucaId(token, id)) { ids.clear(); return false; }
+            bool duplicate = false;
+            for (uint32_t existing : ids) if (existing == id) duplicate = true;
+            if (!duplicate) {
+                if (ids.size() >= limit) { ids.clear(); return false; }
+                ids.push_back(id);
+            }
+        }
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return true;
+}
+
+inline std::string FormatLucaIdList(const std::vector<uint32_t>& ids) {
+    std::string text;
+    for (uint32_t id : ids) {
+        if (!ValidLucaId(id)) continue;
+        if (!text.empty()) text += ',';
+        text += std::to_string(id);
+    }
+    return text;
+}
+
+// Checks whether the selected Luca can be placed on the planet tree without
+// exceeding the unlocked slot count. Fruits already on the tree (equipped
+// normally or by an earlier apply) occupy their slot and count toward the
+// limit; only selected ids not already present need a free unlocked slot.
+inline bool LucaSelectionFitsSlots(const std::vector<uint32_t>& layout, int32_t unlockedSlots,
+    const std::vector<uint32_t>& selected, size_t& freeUnlocked, size_t& neededNew) {
+    freeUnlocked = 0;
+    neededNew = 0;
+    if (layout.empty()) return true;
+    const size_t capacity = unlockedSlots > 0
+        ? std::min(layout.size(), static_cast<size_t>(unlockedSlots))
+        : layout.size();
+    for (size_t i = 0; i < capacity; ++i) if (layout[i] == 0) ++freeUnlocked;
+    std::vector<uint32_t> seen;
+    for (uint32_t id : selected) {
+        if (!ValidLucaId(id)) continue;
+        bool duplicate = false;
+        for (uint32_t previous : seen) if (previous == id) { duplicate = true; break; }
+        if (duplicate) continue;
+        seen.push_back(id);
+        bool onTree = false;
+        for (uint32_t present : layout) if (present == id) { onTree = true; break; }
+        if (!onTree) ++neededNew;
+    }
+    return neededNew <= freeUnlocked;
 }
 
 // Search matches the displayed name and the decimal config id. UTF-8 names are
@@ -80,9 +141,12 @@ struct LucaStatus {
     bool applyFaulted{};
     bool applied{};          // readback confirmed the requested id in a slot
     bool originalCaptured{}; // original slot layout snapshot retained this session
-    uint32_t appliedId{};
-    int32_t appliedSlot{-1};
+    uint32_t appliedId{};        // first applied id (legacy single-fruit view)
+    int32_t appliedSlot{-1};     // slot of the first applied id
+    std::vector<uint32_t> appliedIds;
+    std::vector<int32_t> appliedSlots;
     std::vector<uint32_t> slots; // currently observed slot ids
+    int32_t unlockedSlots{-1};   // unlocked slot count from the tree (-1 = unknown)
     std::string applyMessage;
     uint64_t observed{};
 };
@@ -204,6 +268,22 @@ public:
         status_.applyMessage = std::move(message);
         status_.observed = observed;
     }
+    void SetApplyMany(bool available, bool applied, std::vector<uint32_t> appliedIds,
+        std::vector<int32_t> appliedSlots, bool originalCaptured, std::vector<uint32_t> slots,
+        int32_t unlockedSlots, std::string message, uint64_t observed) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        status_.applyAvailable = available;
+        status_.applied = applied;
+        status_.appliedIds = appliedIds;
+        status_.appliedSlots = appliedSlots;
+        status_.appliedId = appliedIds.empty() ? 0 : appliedIds.front();
+        status_.appliedSlot = appliedSlots.empty() ? -1 : appliedSlots.front();
+        status_.originalCaptured = originalCaptured;
+        status_.slots = std::move(slots);
+        status_.unlockedSlots = unlockedSlots;
+        status_.applyMessage = std::move(message);
+        status_.observed = observed;
+    }
     void MarkApplyFaulted(std::string message, uint64_t observed) {
         std::lock_guard<std::mutex> lock(mutex_);
         status_.applyFaulted = true;
@@ -211,6 +291,8 @@ public:
         status_.applied = false;
         status_.appliedId = 0;
         status_.appliedSlot = -1;
+        status_.appliedIds.clear();
+        status_.appliedSlots.clear();
         status_.applyMessage = std::move(message);
         status_.observed = observed;
     }

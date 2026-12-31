@@ -20,6 +20,46 @@ inline void TestLuca() {
         "luca search folds ASCII case for names");
     require(LucaLabel(spring)=="雪泉温泉水 (2001)"&&LucaLabel(LucaEntry{})=="ID 0",
         "luca labels always include the numeric id");
+    std::vector<uint32_t> ids;
+    require(ParseLucaIdList("",ids)&&ids.empty(),"empty luca id list parses to no selection");
+    require(ParseLucaIdList("201000,201018",ids)&&ids.size()==2&&ids[0]==201000&&ids[1]==201018,
+        "luca id list keeps selection order");
+    require(ParseLucaIdList("201000,201018,201000",ids)&&ids.size()==2,
+        "luca id list drops duplicates");
+    require(ParseLucaIdList(",201000,,201018,",ids)&&ids.size()==2,"luca id list tolerates empty tokens");
+    for(const char* bad:{"abc","201000,0","201000,4294967296","201000;201018","201000, 201018"})
+        require(!ParseLucaIdList(bad,ids)&&ids.empty(),"luca id list rejects invalid entries");
+    std::string limitList="1";
+    for(uint32_t n=2;n<=17;++n) limitList+=","+std::to_string(n);
+    require(!ParseLucaIdList(limitList,ids)&&ids.empty(),"luca id list rejects more than sixteen ids");
+    require(FormatLucaIdList({201000,201018})=="201000,201018"&&FormatLucaIdList({})==""&&
+        FormatLucaIdList({0,201018})=="201018","luca id list formats selected ids");
+    require(ParseLucaIdList(FormatLucaIdList({7,9}),ids)&&ids.size()==2&&ids[0]==7&&ids[1]==9,
+        "luca id list round-trips through saved text");
+    {
+        size_t freeUnlocked{}, neededNew{};
+        require(!LucaSelectionFitsSlots({201000,0,0,0},2,{201018,201019,201020},freeUnlocked,neededNew)&&
+            freeUnlocked==1&&neededNew==3,"slot fit rejects three new fruits in one free unlocked slot");
+        require(!LucaSelectionFitsSlots({201000,201018,0,0},2,{201000,201018,201019},freeUnlocked,neededNew)&&
+            freeUnlocked==0&&neededNew==1,
+            "slot fit counts equipped fruit and rejects extra over unlocked limit");
+        require(!LucaSelectionFitsSlots({201000,201018},2,{201000,201018,201019},freeUnlocked,neededNew)&&
+            freeUnlocked==0&&neededNew==1,
+            "slot fit rejects a new fruit when every unlocked slot is occupied");
+        require(LucaSelectionFitsSlots({201000,201018},2,{201000,201018},freeUnlocked,neededNew)&&
+            freeUnlocked==0&&neededNew==0,
+            "slot fit accepts selecting only already equipped fruits");
+        require(LucaSelectionFitsSlots({201000,201018,0},3,{201000,201019},freeUnlocked,neededNew)&&
+            freeUnlocked==1&&neededNew==1,
+            "slot fit accepts a new fruit when an unlocked slot is free");
+        require(!LucaSelectionFitsSlots({201000,201018,0,0},2,{201000,201019,201020},freeUnlocked,neededNew)&&
+            freeUnlocked==0&&neededNew==2,
+            "slot fit counts equipped fruit so only the unlocked limit fits");
+        require(LucaSelectionFitsSlots({201000,0,0,0},2,{201018,201018},freeUnlocked,neededNew)&&
+            freeUnlocked==1&&neededNew==1,"slot fit deduplicates repeated selected ids");
+        require(LucaSelectionFitsSlots({},0,{201018,201019},freeUnlocked,neededNew)&&
+            freeUnlocked==0&&neededNew==0,"slot fit skips the limit when the layout is unknown");
+    }
     SharedLuca shared;
     auto status=shared.Status();
     require(!status.initialized&&!status.catalogAvailable&&!status.probeDone,
@@ -71,6 +111,18 @@ inline void TestLuca() {
         status.slots[1]==201018&&status.applyMessage=="Local Luca applied"&&status.observed==99,
         "luca apply result is published as native copies");
     require(!status.applyFaulted,"luca apply is not faulted after a published result");
+    apply.SetApplyMany(true,true,{201000,201018},{0,1},true,{201000,201018},2,
+        "Local Luca applied x2",99);
+    status=apply.Status();
+    require(status.applied&&status.appliedIds.size()==2&&status.appliedIds[1]==201018&&
+        status.appliedSlots.size()==2&&status.appliedSlots[0]==0&&status.appliedSlots[1]==1&&
+        status.appliedId==201000&&status.appliedSlot==0&&status.unlockedSlots==2,
+        "multi luca apply publishes every applied id and slot");
+    apply.SetApplyMany(true,false,{},{},true,{201000,201018},2,"restored",100);
+    status=apply.Status();
+    require(!status.applied&&status.appliedIds.empty()&&status.appliedSlots.empty()&&
+        status.appliedId==0&&status.appliedSlot==-1,
+        "multi luca restore clears applied id and slot lists");
     apply.MarkApplyFaulted("fault",100);
     status=apply.Status();
     require(status.applyFaulted&&!status.applyAvailable&&!status.applied&&
