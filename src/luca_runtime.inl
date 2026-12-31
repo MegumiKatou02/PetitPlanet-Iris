@@ -1152,18 +1152,21 @@ bool LucaHeartApply(uint32_t id,uint32_t slot,std::string& note) {
         memcpy(static_cast<unsigned char*>(target->object)+lucaApplyApi.singleUnlockedOffset,&unlocked,sizeof(unlocked));
         Log("[LUCA] heart id=%u bUnlock set locally (was 0)",id);
     }
-    // The planet environment belongs to one Luca at a time: unequip every
-    // other equipped heart so only the requested one drives the river/water.
+    // Keep every other equipped heart in place so the tree detail UI still
+    // shows all of the player's equipped Luca. Only free the target slot when
+    // another heart currently occupies the exact same slot.
     for(const auto& entry:entries) {
         if(entry.id==id||!entry.equipped) continue;
+        if(entry.slot!=slot) continue;
         LucaHeartUnequip(heart,entry.id);
     }
     // Equip the requested heart in that slot (also moves it if it was in
     // another slot).
     if(!target->equipped||target->slot!=slot) LucaHeartEquip(heart,id,slot);
-    // The scene-side effect controller reads ActivatedLucaHeartList (what the
-    // server notify would carry). Point it at the one equipped heart; Restore
-    // puts the snapshotted list back.
+    // The scene-side effect controller and the detail UI read
+    // ActivatedLucaHeartList (what the server notify would carry). Keep every
+    // other equipped heart in the list and append the requested one last so
+    // its effect wins; Restore puts the snapshotted list back.
     std::string activatedNote;
     if(lucaApplyApi.heartActivatedOffset) {
         std::vector<uint32_t> activatedBefore;
@@ -1171,7 +1174,10 @@ bool LucaHeartApply(uint32_t id,uint32_t slot,std::string& note) {
             lucaApply.heartOriginalActivated=activatedBefore;
             lucaApply.heartOriginalActivatedCaptured=true;
         }
-        std::vector<uint32_t> wanted{id};
+        std::vector<uint32_t> wanted;
+        if(!LucaHeartReadEquipped(heart,wanted)||wanted.empty()) wanted=lucaApply.heartOriginalEquipped;
+        wanted.erase(std::remove(wanted.begin(),wanted.end(),id),wanted.end());
+        wanted.push_back(id);
         std::string how;
         bool set=LucaHeartSetActivated(heart,wanted,how);
         std::vector<uint32_t> activatedAfter;
@@ -1377,7 +1383,9 @@ void ApplyLucaCore(uint32_t id) {
                 for(const auto& info:infos) {
                     if(info.object&&info.slot==targetSlot) { chosen=info.object; break; }
                 }
-                if(!chosen) for(const auto& info:infos) if(info.object) { chosen=info.object; break; }
+                if(!chosen) {
+                    Log("[LUCA] apply id=%u slot=%d has no LucaData entry to patch; skipped fallback patch",id,targetSlot);
+                }
                 if(chosen) {
                     if(!lucaApply.patchedObject) {
                         // Record the entry's original values once so restore can
