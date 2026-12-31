@@ -2,6 +2,7 @@
 #include "imgui.h"
 #include <string>
 #include <windows.h>
+#include "launcher_version.h"
 namespace gm { namespace ui {
 #ifdef PETITPLANET_EDITION_TTXM
 inline constexpr bool TtxmEdition = true;

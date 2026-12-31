@@ -159,8 +159,14 @@ bool Toggle(const char* id,const char* zh,const char* en,bool& value) {
 }
 void DrawGeneral(const Snapshot& s,bool alive) {
     if constexpr(ui::TtxmEdition) {
-        Note("Phiên bản ttxm tối ưu việc cheat ở tầng client và hạn chế anti cheat, tham khảo thêm nhiều phiên bản khác tại",
-            "The ttxm edition optimizes client-side cheating and reduces anti-cheat exposure; see more editions at");
+        ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::PushTextWrapPos();
+        ImGui::SetWindowFontScale(1.18f);
+        ImGui::TextUnformatted(T(
+            "Phiên bản ttxm tối ưu việc cheat ở tầng client và hạn chế anti cheat, tham khảo thêm nhiều phiên bản khác tại",
+            "The ttxm edition optimizes client-side cheating and reduces anti-cheat exposure; see more editions at"));
+        ImGui::SetWindowFontScale(1.f);
+        ImGui::PopTextWrapPos(); ImGui::PopStyleColor();
         ImGui::Spacing();
         if(Button("ttxm-releases","Xem các phiên bản khác trên GitHub","View other releases on GitHub",true,ImVec2(-1,0)))
             ShellExecuteW(nullptr,L"open",L"https://github.com/MegumiKatou02/PetitPlanet-Iris/releases",nullptr,nullptr,SW_SHOWNORMAL);
@@ -1173,7 +1179,18 @@ void DrawPanel(const char* renderer) {
         ImGui::TextDisabled("%s",status);
         if(!s.error.empty()) { ImGui::SameLine(); if(Button("retry-runtime","Kết nối lại","Reconnect")) state.Push({Action::Retry}); }
         const char* footer=T("Insert  Hiện / ẩn","Insert  Show / hide");
-        ImGui::SameLine(); ImGui::SetCursorPosX(right-ImGui::CalcTextSize(footer).x); ImGui::TextDisabled("%s",footer);
+        char versionText[64]{};
+        sprintf_s(versionText,"%s%s",T("Bản ","Version "),PETITPLANET_VERSION_STR);
+        float insertWidth=ImGui::CalcTextSize(footer).x;
+        float versionWidth=ImGui::CalcTextSize(versionText).x;
+        ImGui::SameLine();
+        float statusEnd=ImGui::GetCursorPosX();
+        ImGui::SetCursorPosX(right-insertWidth); ImGui::TextDisabled("%s",footer);
+        float versionX=right-insertWidth-versionWidth-16;
+        if(versionX>=statusEnd) {
+            ImGui::SameLine(); ImGui::SetCursorPosX(versionX);
+            ImGui::TextDisabled("%s",versionText);
+        }
         if(!s.error.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text,Attention);
             ImGui::PushTextWrapPos(right);

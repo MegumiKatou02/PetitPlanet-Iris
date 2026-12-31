@@ -5,16 +5,13 @@ param(
 )
 $ErrorActionPreference='Stop'
 if($Edition -eq 'ttxm') {
-    if($Version -and $Version -notmatch '^\d+\.\d+\.\d+$'){ throw "Version must be x.y.z (got '$Version')" }
-    $parts=@('0','0','0','0')
-    if($Version){
-        $p=$Version.Split('.')
-        for($i=0;$i -lt 3;++$i){ $parts[$i]=$p[$i] }
-    }
+    if(!$Version){ $Version='1.0.0' }
+    if($Version -notmatch '^\d+\.\d+\.\d+$'){ throw "Version must be x.y.z (got '$Version')" }
+    $p=$Version.Split('.')
     $header=@"
 #pragma once
-#define PETITPLANET_VERSION_STR "ttxm"
-#define PETITPLANET_VERSION_NUM $($parts[0]),$($parts[1]),$($parts[2]),$($parts[3])
+#define PETITPLANET_VERSION_STR "ttxm$Version"
+#define PETITPLANET_VERSION_NUM $($p[0]),$($p[1]),$($p[2]),0
 "@
     Set-Content -Path (Join-Path $PSScriptRoot 'src/launcher_version.h') -Value $header -Encoding ASCII
 } elseif($Version){

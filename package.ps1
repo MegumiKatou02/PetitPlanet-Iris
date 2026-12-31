@@ -9,11 +9,15 @@ param(
 )
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-if($Edition -eq 'ttxm'){ $Version='ttxm' }
-if($Version -notmatch '^\d+\.\d+\.\d+$' -and $Version -ne 'ttxm'){ throw "Version must be x.y.z (got '$Version')" }
+$numericVersion=$Version
+if($Edition -eq 'ttxm'){
+    if(!$numericVersion){ $numericVersion='1.0.0' }
+    if($numericVersion -notmatch '^\d+\.\d+\.\d+$'){ throw "Version must be x.y.z (got '$numericVersion')" }
+    $Version="ttxm$numericVersion"
+} elseif($Version -notmatch '^\d+\.\d+\.\d+$'){ throw "Version must be x.y.z (got '$Version')" }
 
 if(!$SkipBuild) {
-    if($Edition -eq 'ttxm'){ & (Join-Path $PSScriptRoot 'build.ps1') -Edition 'ttxm' }
+    if($Edition -eq 'ttxm'){ & (Join-Path $PSScriptRoot 'build.ps1') -Edition 'ttxm' -Version $numericVersion }
     else { & (Join-Path $PSScriptRoot 'build.ps1') -Version $Version }
     if($LASTEXITCODE -ne 0){ throw 'Build failed' }
 }
@@ -194,5 +198,7 @@ if($Publish) {
     if($LASTEXITCODE -ne 0){ throw 'gh release failed' }
     Write-Host "Published release $tag"
 } else {
-    Write-Host "Not published. Review $zip and $notesFile, then run: .\package.ps1 -Version $Version -SkipBuild -Publish"
+    $retryArgs="-Version $numericVersion -SkipBuild -Publish"
+    if($Edition -eq 'ttxm'){ $retryArgs="-Edition ttxm $retryArgs" }
+    Write-Host "Not published. Review $zip and $notesFile, then run: .\package.ps1 $retryArgs"
 }
