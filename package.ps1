@@ -1,5 +1,6 @@
 param(
     [string]$Version='1.0.0',
+    [ValidateSet('standard','ttxm')][string]$Edition='standard',
     [switch]$SkipBuild,
     [switch]$Sign,
     [string]$CertPath='',
@@ -8,10 +9,12 @@ param(
 )
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-if($Version -notmatch '^\d+\.\d+\.\d+$'){ throw "Version must be x.y.z (got '$Version')" }
+if($Edition -eq 'ttxm'){ $Version='ttxm' }
+if($Version -notmatch '^\d+\.\d+\.\d+$' -and $Version -ne 'ttxm'){ throw "Version must be x.y.z (got '$Version')" }
 
 if(!$SkipBuild) {
-    & (Join-Path $PSScriptRoot 'build.ps1') -Version $Version
+    if($Edition -eq 'ttxm'){ & (Join-Path $PSScriptRoot 'build.ps1') -Edition 'ttxm' }
+    else { & (Join-Path $PSScriptRoot 'build.ps1') -Version $Version }
     if($LASTEXITCODE -ne 0){ throw 'Build failed' }
 }
 

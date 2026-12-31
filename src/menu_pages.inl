@@ -158,6 +158,14 @@ bool Toggle(const char* id,const char* zh,const char* en,bool& value) {
     ImGui::PopID(); return pressed;
 }
 void DrawGeneral(const Snapshot& s,bool alive) {
+    if constexpr(ui::TtxmEdition) {
+        Note("Phiên bản ttxm tối ưu việc cheat ở tầng client và hạn chế anti cheat, tham khảo thêm nhiều phiên bản khác tại",
+            "The ttxm edition optimizes client-side cheating and reduces anti-cheat exposure; see more editions at");
+        ImGui::Spacing();
+        if(Button("ttxm-releases","Xem các phiên bản khác trên GitHub","View other releases on GitHub",true,ImVec2(-1,0)))
+            ShellExecuteW(nullptr,L"open",L"https://github.com/MegumiKatou02/PetitPlanet-Iris/releases",nullptr,nullptr,SW_SHOWNORMAL);
+        ImGui::Spacing();
+    }
     Card("unstuck","Thao tác nhanh","Quick actions");
     static ULONGLONG nextUnstuckClick{};
     static bool unstuckQueueFull=false;
@@ -200,6 +208,7 @@ void DrawGeneral(const Snapshot& s,bool alive) {
         Remember(preferences.showAutomationIndicator,showIndicator);
     Hint("Chỉ điều khiển hiển thị góc trên trái; phím tắt tự động vẫn hoạt động.","Controls the top-left HUD hint only; the automation hotkey remains active.");
     EndCard();
+    if(!ui::TtxmEdition) {
     Card("time","Tốc độ thời gian","Time scale");
     float requested=preferences.scale;
     ImGui::BeginDisabled(!s.runtimeReady||!alive);
@@ -233,6 +242,7 @@ void DrawGeneral(const Snapshot& s,bool alive) {
     ImGui::EndDisabled(); ImGui::EndDisabled();
     if(!s.playerReady) Note("Vào thế giới game để dùng dịch chuyển.","Enter the game world to use teleport.");
     EndCard();
+    }
     Card("hotkey","Phím tắt menu","Menu hotkey");
     char hotkeyLine[64]{};
     sprintf_s(hotkeyLine,"%s: %s",T("Phím tắt hiện tại","Current hotkey"),HotkeyName(menuHotkey.load()).c_str());
@@ -244,6 +254,7 @@ void DrawGeneral(const Snapshot& s,bool alive) {
     if(menuHotkeyError) Note("Phím này đã được tính năng khác dùng, chọn phím khác.","This key is bound to another feature; choose another key.");
     Hint("Mở/đóng menu này, được lưu vào file cài đặt.","Toggles this menu; saved to the settings file.");
     EndCard();
+    if(!ui::TtxmEdition) {
     Card("loadlimit","Bỏ qua giới hạn tải","Ignore load limit");
     bool limitOn=ignoreLoadLimit.load();
     if(Toggle("loadlimit-on","Bật bỏ qua","Enable bypass",limitOn)) { ignoreLoadLimit=limitOn; Remember(preferences.ignoreLoadLimit,limitOn); }
@@ -257,6 +268,7 @@ void DrawGeneral(const Snapshot& s,bool alive) {
     Hint("Bỏ qua kiểm tra tải phía client khi trồng / trang trí / đặt bản vẽ; nếu server vẫn kiểm tra thì yêu cầu có thể bị từ chối.",
          "Bypasses the client load checks for planting, decoration and blueprint placement.");
     EndCard();
+    }
 }
 void DrawEspPage() {
     auto settings=esp.Settings(); bool changed=false;
@@ -1120,10 +1132,18 @@ void DrawPanel(const char* renderer) {
         }
         ImGui::SameLine(0,8); if(Button("close-menu","×","×",false,ImVec2(37,30))) menuVisible=false;
         ImGui::SetCursorPosY(y+52);
-        constexpr int pageCount=int(ui::Page::Count);
-        float navWidth=(ImGui::GetContentRegionAvail().x-8*(pageCount-1))/pageCount;
+        int visiblePages=0;
+        for(int i=0;i<int(ui::Page::Count);++i)
+            if(ui::PageVisible(static_cast<ui::Page>(i))) ++visiblePages;
+        float navWidth=(ImGui::GetContentRegionAvail().x-8*(visiblePages-1))/std::max(1,visiblePages);
+        if(!ui::PageVisible(ui::page)) ui::page=ui::Page::General;
+        bool firstPage=true;
         for(int i=0;i<int(ui::Page::Count);++i) {
-            if(i) ImGui::SameLine(0,8); ImGui::PushID(i); auto page=static_cast<ui::Page>(i);
+            auto page=static_cast<ui::Page>(i);
+            if(!ui::PageVisible(page)) continue;
+            if(!firstPage) ImGui::SameLine(0,8);
+            firstPage=false;
+            ImGui::PushID(i);
             if(NavButton("page",ui::PageName(page),ui::page==page,ImVec2(navWidth,38))) ui::page=page;
             ImGui::PopID();
         }
@@ -1139,9 +1159,9 @@ void DrawPanel(const char* renderer) {
         ImGui::BeginChild("page-content",ImVec2(0,-footerHeight),ImGuiChildFlags_None);
         switch(ui::page) {
         case ui::Page::General:DrawGeneral(s,alive);break;
-        case ui::Page::Esp:DrawEspPage();break;
-        case ui::Page::Collection:DrawCollectionPage();break;
-        case ui::Page::Misc:DrawMiscPage();break;
+        case ui::Page::Esp:if(ui::PageVisible(ui::page)) DrawEspPage();break;
+        case ui::Page::Collection:if(ui::PageVisible(ui::page)) DrawCollectionPage();break;
+        case ui::Page::Misc:if(ui::PageVisible(ui::page)) DrawMiscPage();break;
         default:DrawAppearancePage();break;
         }
         ImGui::EndChild(); ImGui::PopID();

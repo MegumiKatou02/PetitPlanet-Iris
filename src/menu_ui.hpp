@@ -3,6 +3,12 @@
 #include <string>
 #include <windows.h>
 namespace gm { namespace ui {
+#ifdef PETITPLANET_EDITION_TTXM
+inline constexpr bool TtxmEdition = true;
+#else
+inline constexpr bool TtxmEdition = false;
+#endif
+inline constexpr char ReleasesUrl[] = "https://github.com/MegumiKatou02/PetitPlanet-Iris/releases";
 inline constexpr char BrandName[] = "Iris";
 inline constexpr char MenuWindowName[] = "Iris##GM";
 
@@ -33,6 +39,10 @@ inline Language language=Language::Vietnamese;
 inline Page page=Page::General;
 inline const char* T(const char* vi,const char* en) { return language==Language::Vietnamese?vi:en; }
 inline std::string Label(const char* id,const char* vi,const char* en) { return std::string(T(vi,en))+"###"+id; }
+inline bool PageVisible(Page value) {
+    if (!TtxmEdition) return true;
+    return value == Page::General || value == Page::Appearance;
+}
 inline const char* PageName(Page value) {
     switch(value) {
     case Page::General:return T("Chung","General");

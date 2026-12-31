@@ -3,6 +3,8 @@
 #include "menu_ui.hpp"
 #include "menu_preferences.hpp"
 #include <algorithm>
+#include <shellapi.h>
+#pragma comment(lib,"shell32.lib")
 
 namespace gm {
 namespace {
