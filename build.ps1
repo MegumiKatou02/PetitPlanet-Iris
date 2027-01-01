@@ -1,7 +1,8 @@
 param(
     [ValidateSet('Debug','Release')][string]$Configuration='Release',
     [string]$Version='',
-    [ValidateSet('standard','ttxm')][string]$Edition='standard'
+    [ValidateSet('standard','ttxm')][string]$Edition='standard',
+    [switch]$SkipApp
 )
 $ErrorActionPreference='Stop'
 if($Edition -eq 'ttxm') {
@@ -36,3 +37,18 @@ Copy-Item (Join-Path $PSScriptRoot 'tests/api-table-code.bin') (Join-Path $PSScr
 Copy-Item (Join-Path $PSScriptRoot 'tests/fishing-fixtures') (Join-Path $PSScriptRoot 'bin') -Recurse -Force
 Push-Location (Join-Path $PSScriptRoot 'bin')
 try { & ./GMTests.exe; if($LASTEXITCODE -ne 0){throw 'Contract tests failed'} } finally { Pop-Location }
+# Launcher app (Rust + GPUI). The GMStart.exe it embeds comes from bin\, so it must build after MSBuild.
+if(!$SkipApp){
+    $cargo=Get-Command cargo -ErrorAction SilentlyContinue
+    if(!$cargo){ Write-Host 'Launcher app: cargo (Rust) not found, skipping. Install Rust or pass -SkipApp to silence this.' }
+    else {
+        $appDir=Join-Path $PSScriptRoot 'launcher-app'
+        $appRes=Join-Path $appDir 'resources'
+        New-Item -ItemType Directory -Path $appRes -Force | Out-Null
+        Copy-Item (Join-Path $PSScriptRoot 'bin/GMStart.exe') (Join-Path $appRes 'GMStart.exe') -Force
+        Write-Host 'Building launcher app (cargo build --release)...'
+        # cmd /c so cargo's stderr progress does not turn into a PowerShell NativeCommandError
+        & cmd /c "cargo build --release --manifest-path `"$(Join-Path $appDir 'Cargo.toml')`" 2>&1"
+        if($LASTEXITCODE -ne 0){ throw 'Launcher app build failed' }
+    }
+}

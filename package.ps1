@@ -5,7 +5,10 @@ param(
     [switch]$Sign,
     [string]$CertPath='',
     [switch]$VirusTotal,
-    [switch]$Publish
+    [switch]$Publish,
+    [switch]$AppBuilt,
+    [switch]$SkipApp,
+    [string]$AppPath=''
 )
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
@@ -35,6 +38,46 @@ $probe=[System.BitConverter]::ToString($dllBytes,0,256)
 $hay=[System.BitConverter]::ToString($exeBytes)
 if($hay.IndexOf($probe) -lt 0){ throw "GMStart.exe does not contain the embedded PetitPlanetGM.dll - rebuild with .\build.ps1" }
 
+# Meguri launcher app (Rust + GPUI): Meguri.exe embeds GMStart.exe and adds the UI.
+# Resolved BEFORE the signing block so -Sign also signs Meguri.exe.
+$appDir=Join-Path $PSScriptRoot 'launcher-app'
+$appExe=''
+if($SkipApp) {
+    Write-Host 'Launcher app: skipped (-SkipApp)'
+} else {
+    if($AppBuilt){
+        # build.ps1 already ran cargo with this same GMStart.exe; just verify the binary exists.
+        $appExe=Join-Path $appDir 'target/release/meguri-launcher.exe'
+        if(!(Test-Path $appExe)){ throw "Missing $appExe - run .\build.ps1 (without -SkipApp) first" }
+    } elseif($AppPath) {
+        $appExe=$AppPath
+        if(!(Test-Path $appExe)){ throw "Launcher app not found: $appExe" }
+    } else {
+        $cargo=Get-Command cargo -ErrorAction SilentlyContinue
+        if(!$cargo){ throw 'cargo (Rust) not found. Install Rust, or pass -SkipApp / -AppPath <path to meguri-launcher.exe>.' }
+        $appRes=Join-Path $appDir 'resources'
+        New-Item -ItemType Directory -Path $appRes -Force | Out-Null
+        # Build script embeds this file; the copy must be byte-identical to bin\GMStart.exe.
+        Copy-Item $launcher (Join-Path $appRes 'GMStart.exe') -Force
+        Write-Host 'Building launcher app (cargo build --release)...'
+        # Run through cmd so cargo's progress on stderr does not turn into a NativeCommandError.
+        $manifest=Join-Path $appDir 'Cargo.toml'
+        & cmd /c "cargo build --release --manifest-path `"$manifest`" 2>&1"
+        if($LASTEXITCODE -ne 0){ throw 'cargo build failed' }
+        $appExe=Join-Path $appDir 'target/release/meguri-launcher.exe'
+        if(!(Test-Path $appExe)){ throw "Missing $appExe" }
+    }
+    # The app embeds this exact GMStart.exe (include_bytes!); Rust writes it raw into the binary.
+    $appText=[System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes($appExe))
+    $launcherText=[System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes($launcher))
+    # Compare a 4 KiB slice from the middle of GMStart.exe (inside the embedded DLL, unique enough).
+    $sliceStart=[Math]::Max(0,[int]($launcherText.Length/2))
+    $slice=$launcherText.Substring($sliceStart,4096)
+    if($appText.IndexOf($slice,[System.StringComparison]::Ordinal) -lt 0){
+        throw 'meguri-launcher.exe does not embed the current GMStart.exe - rebuild the launcher app (delete launcher-app/target or rerun cargo build after build.ps1)'
+    }
+}
+
 if($Sign) {
     if(!$CertPath){ $CertPath=$env:PETITPLANET_CERT_PFX }
     if(!$CertPath){ throw '-Sign requires -CertPath or PETITPLANET_CERT_PFX (path to .pfx).' }
@@ -50,6 +93,15 @@ if($Sign) {
     if($LASTEXITCODE -ne 0){ throw 'signtool sign failed' }
     & $signtool.FullName verify /pa $launcher
     if($LASTEXITCODE -ne 0){ throw 'signtool verify failed' }
+    if($appExe) {
+        $appSignArgs=@('sign','/fd','SHA256','/f',$CertPath)
+        if($env:PETITPLANET_CERT_PASS){ $appSignArgs+=@('/p',$env:PETITPLAN_CERT_PASS) }
+        $appSignArgs+=@('/tr','http://timestamp.digicert.com','/td','SHA256',$appExe)
+        & $signtool.FullName @appSignArgs
+        if($LASTEXITCODE -ne 0){ throw 'signtool sign failed (launcher app)' }
+        & $signtool.FullName verify /pa $appExe
+        if($LASTEXITCODE -ne 0){ throw 'signtool verify failed (launcher app)' }
+    }
 }
 
 $name="PetitPlanet-Meguri-v$Version"
@@ -58,6 +110,7 @@ $stage=Join-Path $dist $name
 if(Test-Path $stage){ Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Copy-Item $launcher $stage
+if($appExe){ Copy-Item $appExe (Join-Path $stage 'Meguri.exe') }
 # macOS / yaagl helper (Wine attach). Shipped next to GMStart.exe.
 $macSource=Join-Path $PSScriptRoot 'packaging/mac'
 $macStage=Join-Path $stage 'mac'
@@ -83,6 +136,12 @@ YEU CAU / REQUIREMENTS
   GameAssembly.dll doi -> tool tu choi goi game va hien canh bao trong panel.
 
 CACH DUNG / USAGE
+0. Cach de nhat (khuyen dung): chay Meguri.exe (Windows) trong zip nay.
+   Meguri la cua so dieu khien: tu tim PetitPlanet.exe dang chay (hoac chon file),
+   bam "Inject vao game" -> hien hop thoai UAC (Yes) -> tool mo game neu chua chay
+   va inject. Cung co nut mo thu muc log va doi ngon ngu VI / EN.
+   Neu Windows SmartScreen canh bao: More info -> Run anyway.
+   GMStart.exe ben duoi van duoc giu lai de chay truc tiep / script rieng.
 1. Chi can 1 file GMStart.exe (DLL da duoc nhung san ben trong, khong can copy
    file DLL rieng).
 2. Cach A (khuyen dung): mo game Petit Planet truoc, roi chay GMStart.exe bang
@@ -102,7 +161,7 @@ FILE / LOGS
 - Bao cao do API Luca: %LOCALAPPDATA%\PetitPlanetGM\luca-probe.txt
 
 KIEM TRA FILE / VERIFY
-- SHA-256 cua GMStart.exe va file zip nam trong SHA256SUMS.txt kem theo release.
+- SHA-256 cua GMStart.exe, Meguri.exe va file zip nam trong SHA256SUMS.txt kem theo release.
 - Windows: Get-FileHash -Algorithm SHA256 GMStart.exe
 - Build provenance: gh attestation verify GMStart.exe --repo MegumiKatou02/PetitPlanet-Meguri
 
@@ -115,6 +174,13 @@ MACOS / YAAGL (Wine)
   trong prefix cua yaagl) va HUONG-DAN.txt. Xem mac\HUONG-DAN.txt.
 - Che do nay ATTACH vao game dang chay: mo game bang yaagl truoc, roi chay script.
 - Da test trong Wine (D3D11) nhung chua test voi game that tren macOS/DXMT.
+- Co ban app "Meguri" cho macOS: tai Meguri-macOS-v<version>.zip o muc Assets,
+  giai nen -> Meguri.app (chua ky notarize: lan dau chuot phai -> Open), mo game
+  bang yaagl truoc roi bam Inject trong app. Bam Inject = chay dung script
+  meguri-mac.command dong goi kem app (output script hien trong cua so, app
+  khong tu do gi them, khong co nut chon file). Neu loi, xem nguyen van thong
+  bao cua script; muon xem day du hoac dung bien MEGURI_* thi chay tay
+  mac\meguri-mac.command trong Terminal.
 
 SOURCE / MA NGUON
 https://github.com/MegumiKatou02/PetitPlanet-Meguri
@@ -127,11 +193,18 @@ Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 
 $exeHash=(Get-FileHash -Algorithm SHA256 (Join-Path $stage 'GMStart.exe')).Hash.ToLower()
 $zipHash=(Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+$appHash=''
+if($appExe){
+    $appHash=(Get-FileHash -Algorithm SHA256 (Join-Path $stage 'Meguri.exe')).Hash.ToLower()
+}
 $sumsFile=Join-Path $dist "$name-SHA256SUMS.txt"
-$sums="$exeHash  GMStart.exe`n$zipHash  $name.zip`n"
+$sums="$exeHash  GMStart.exe`n"
+if($appHash){ $sums+="$appHash  Meguri.exe`n" }
+$sums+="$zipHash  $name.zip`n"
 Set-Content -Path $sumsFile -Value $sums -Encoding ASCII
 Write-Host "Package: $zip"
 Write-Host "SHA256 GMStart.exe: $exeHash"
+if($appHash){ Write-Host "SHA256 Meguri.exe: $appHash" }
 Write-Host "SHA256 $name.zip : $zipHash"
 Write-Host "Checksums: $sumsFile"
 
@@ -161,18 +234,19 @@ $notes=@"
 
 ### Download
 - Tai file ``$name.zip`` o muc Assets ben duoi.
-- Giai nen, chi can ``GMStart.exe`` (DLL da nhung san ben trong).
+- Giai nen, chay ``Meguri.exe`` (app tong: tu tim game, bam "Inject vao game"). ``GMStart.exe`` van nam trong zip de chay truc tiep.
+- macOS (yaagl): tai ``Meguri-macOS-v$Version.zip`` (Meguri.app; bam Inject = chay dung ``meguri-mac.command`` dong goi kem app) va xem ``mac\HUONG-DAN.txt``.
 - Checksum: xem ``$name-SHA256SUMS.txt`` dinh kem.
 
 ### Usage
-1. Mo game Petit Planet truoc (hoac de tool tu khoi dong).
-2. Chay ``GMStart.exe`` bang Administrator. Neu game dang chay, tool tu tim ``PetitPlanet.exe`` va inject vao luon; neu chua co game, tool hoi chon ``PetitPlanet.exe`` (hoac keo tha file game vao ``GMStart.exe``) roi khoi dong game va inject.
+1. Chay ``Meguri.exe`` -> chon ngon ngu lan dau (VI / EN).
+2. Bam **Inject vao game** -> Yes o hop thoai UAC. Neu game dang chay, tool inject vao luon; neu chua co game, tool hoi chon ``PetitPlanet.exe`` (hoac tu chon tu duong dan da luu) roi khoi dong game va inject.
 3. Nhan ``Insert`` trong game de mo panel. Chuyen ngon ngu bang nut **VI / EN** goc tren phai.
 
 ### Checksums (SHA-256)
 ``````
 $exeHash  GMStart.exe
-$zipHash  $name.zip
+$($(if($appHash){ "$appHash  Meguri.exe`n" } else { '' }))$zipHash  $name.zip
 ``````
 Verify tren Windows:
 ``````powershell

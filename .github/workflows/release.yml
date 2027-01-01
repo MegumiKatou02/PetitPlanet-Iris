@@ -28,6 +28,11 @@ jobs:
           "version=$v" >> $env:GITHUB_OUTPUT
           "tag=v$v" >> $env:GITHUB_OUTPUT
 
+      - name: Install Rust (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
       - name: Build and test
         shell: pwsh
         run: ./build.ps1 -Version ${{ steps.ver.outputs.version }}
@@ -36,11 +41,18 @@ jobs:
         shell: pwsh
         run: ./package.ps1 -Version ${{ steps.ver.outputs.version }} -SkipBuild
 
+      - name: Upload GMStart.exe for the macOS job
+        uses: actions/upload-artifact@v4
+        with:
+          name: gmstart
+          path: dist/PetitPlanet-Meguri-v${{ steps.ver.outputs.version }}/GMStart.exe
+
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
             dist/PetitPlanet-Meguri-v${{ steps.ver.outputs.version }}/GMStart.exe
+            dist/PetitPlanet-Meguri-v${{ steps.ver.outputs.version }}/Meguri.exe
             dist/PetitPlanet-Meguri-v${{ steps.ver.outputs.version }}.zip
 
       - name: Publish release
@@ -63,3 +75,46 @@ jobs:
             gh release create $tag $zip $sums --title "PetitPlanet Meguri $tag" --notes-file $notes
           }
           if ($LASTEXITCODE -ne 0) { throw 'gh release failed' }
+
+  macos-app:
+    needs: release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine version
+        id: ver
+        run: |
+          v='${{ github.event.inputs.version }}'
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+
+      - name: Download GMStart.exe
+        uses: actions/download-artifact@v4
+        with:
+          name: gmstart
+          path: launcher-app/resources
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Build Meguri.app
+        working-directory: launcher-app
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          BIN="$PWD/target/aarch64-apple-darwin/release/meguri-launcher" ./build-mac.sh "${{ steps.ver.outputs.version }}"
+
+      - name: Attest macOS build
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: launcher-app/dist/Meguri-macOS-v${{ steps.ver.outputs.version }}.zip
+
+      - name: Upload macOS app to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v='${{ steps.ver.outputs.version }}'
+          tag='${{ steps.ver.outputs.tag }}'
+          gh release upload "$tag" "launcher-app/dist/Meguri-macOS-v$v.zip" --clobber

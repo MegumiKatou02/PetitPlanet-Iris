@@ -18,21 +18,25 @@
 
 ### Tải và kiểm tra bản phát hành
 
-Chỉ tải `GMStart.exe` từ mục **Releases** của repository này (bản zip chỉ gồm `GMStart.exe` + `README.txt`; DLL đã được nhúng sẵn bên trong). Mỗi bản phát hành kèm `SHA256SUMS.txt`:
+Chỉ tải từ mục **Releases** của repository này: giải nén `PetitPlanet-Meguri-vX.zip`, chạy **`Meguri.exe`** (app tổng có cửa sổ: tự tìm game, bấm một nút để inject; zip còn gồm `GMStart.exe` + `mac\` + `README.txt`). macOS dùng `Meguri-macOS-vX.zip` (`Meguri.app`). DLL đã được nhúng sẵn bên trong. Mỗi bản phát hành kèm `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GMStart.exe
+Get-FileHash -Algorithm SHA256 .\Meguri.exe
 # Nếu release được build bởi GitHub Actions (có attestation):
-gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Meguri
+gh attestation verify .\Meguri.exe --repo MegumiKatou02/PetitPlanet-Meguri
 ```
 
 Tool inject DLL nên một số trình diệt virus có thể báo nhầm (false positive); source mở, build tự động trên GitHub Actions và có attestation để đối chiếu (release build local chỉ có checksum). Xem [SECURITY.md](SECURITY.md).
 
 ### Chạy
 
-1. Chạy `GMStart.exe` bằng quyền Administrator (chuột phải → *Run as administrator*).
-2. Mở game Petit Planet trước hoặc để tool tự khởi động game: nếu `PetitPlanet.exe` đang chạy, tool inject vào tiến trình đó; nếu chưa, tool hỏi chọn `PetitPlanet.exe` (hoặc kéo thả file exe vào `GMStart.exe`).
+**Cách nhanh (Windows):**
+
+1. Chạy `Meguri.exe`. Lần đầu chọn ngôn ngữ (VI / EN); đổi lại bằng nút VI / EN ở góc trên phải.
+2. Bấm **Inject vào game** → **Yes** ở hộp thoại UAC (quyền Administrator). Nếu `PetitPlanet.exe` đang chạy, tool inject vào tiến trình đó; nếu chưa, tool dùng đường dẫn đã lưu hoặc mở hộp thoại chọn `PetitPlanet.exe` (nút **Chọn PetitPlanet.exe…**), rồi tự khởi động game và inject. Kết quả và log hiện ngay trong cửa sổ; **Mở thư mục log** mở `%LOCALAPPDATA%\PetitPlanetGM`.
 3. Nhấn <kbd>Insert</kbd> trong cửa sổ game để hiện hoặc ẩn Meguri.
+
+**Chạy trực tiếp (không qua app):** chạy `GMStart.exe` bằng quyền Administrator; nếu game đang chạy tool attach vào, nếu chưa tool hỏi chọn `PetitPlanet.exe` (hoặc kéo thả file exe vào `GMStart.exe`) rồi khởi động game và inject.
 
 Panel hiện `waiting for game` khi chưa bind được runtime (đang tải, chưa vào thế giới, hoặc game đã cập nhật làm `GameAssembly.dll` khác bản tool hỗ trợ — khi đó tool không gọi game và cảnh báo trong panel). Muốn inject lại thì đóng game rồi mở lại, không inject hai lần vào cùng một tiến trình.
 
@@ -77,7 +81,7 @@ Danh sách trang phục/tóc/mắt đọc từ dữ liệu trên máy, tìm theo
 ### Windows, Wine và macOS (yaagl)
 
 - **Windows 10/11 x64**: chạy trực tiếp như trên.
-- **Wine / macOS qua yaagl**: bản zip có thêm thư mục `mac\` gồm `meguri-mac.command` và `HUONG-DAN.txt`. Mở game bằng yaagl trước (vào trong thế giới), rồi double-click `meguri-mac.command` để inject vào tiến trình đang chạy (cách "attach", giữ nguyên môi trường DXMT của yaagl), sau đó nhấn <kbd>Insert</kbd>. Script tự dò thư mục yaagl, wine, wineprefix và thư mục game; có thể override bằng `MEGURI_YAAGL_DIR`, `MEGURI_WINEPREFIX` và `MEGURI_GAME_DIR`. Xem chi tiết trong `mac\HUONG-DAN.txt`.
+- **Wine / macOS qua yaagl**: tải `Meguri-macOS-vX.zip` → giải nén `Meguri.app` (chưa ký notarize nên lần đầu cần chuột phải → **Open**). Mở game bằng yaagl trước (vào trong thế giới), rồi bấm **Inject vào game** trong app — nút này chạy đúng script `meguri-mac.command` đóng gói kèm app và hiện output của script ngay trong cửa sổ (app không tự dò gì thêm, không có nút chọn file). Nếu lỗi, app hiện đúng thông báo của script; muốn xem đầy đủ hoặc dùng biến `MEGURI_*` thì mở Terminal chạy tay `mac/meguri-mac.command`. Bản zip Windows vẫn có thư mục `mac\` gồm `meguri-mac.command` và `HUONG-DAN.txt` để chạy tay. Mở game bằng yaagl trước (vào trong thế giới), rồi double-click `meguri-mac.command` để inject vào tiến trình đang chạy (cách "attach", giữ nguyên môi trường DXMT của yaagl), sau đó nhấn <kbd>Insert</kbd>. Script tự dò thư mục yaagl, wine, wineprefix và thư mục game; có thể override bằng `MEGURI_YAAGL_DIR`, `MEGURI_WINEPREFIX` và `MEGURI_GAME_DIR`. Xem chi tiết trong `mac\HUONG-DAN.txt`.
 - Dưới Wine/macOS, overlay chỉ dùng đường D3D11 (bỏ probe D3D12 vì vkd3d/DXMT không giống Windows) và tự tìm font hệ thống macOS để hiển thị tiếng Việt/CJK.
 - Đã test trong Wine với D3D11 giả lập và test thực tế trên Windows; chưa kiểm chứng đầy đủ với game thật trên macOS/DXMT.
 

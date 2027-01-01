@@ -106,3 +106,4 @@ else
     say "Neu game vua cap nhat: tool co the khong tuong thich ban game moi (can ban build moi)."
 fi
 printf 'Nhan phim bat ky de dong...'; read -n 1 -s -r; printf '\n'
+exit "$STATUS"

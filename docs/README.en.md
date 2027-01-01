@@ -6,21 +6,25 @@
 
 ### Download and verify
 
-Download `GMStart.exe` only from this repository's **Releases** page (the zip contains only `GMStart.exe` + `README.txt`; the DLL is embedded inside the EXE). Each release ships with `SHA256SUMS.txt`:
+Download only from this repository's **Releases** page: unzip `PetitPlanet-Meguri-vX.zip` and run **`Meguri.exe`** (a windowed launcher that finds the game and injects with one click; the zip also contains `GMStart.exe` + `mac\` + `README.txt`). On macOS use `Meguri-macOS-vX.zip` (`Meguri.app`). The DLL is embedded inside. Each release ships with `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\GMStart.exe
+Get-FileHash -Algorithm SHA256 .\Meguri.exe
 # If the release was built by GitHub Actions (has an attestation):
-gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Meguri
+gh attestation verify .\Meguri.exe --repo MegumiKatou02/PetitPlanet-Meguri
 ```
 
 Because the tool injects a DLL, some antivirus engines may report false positives. The source is public and built on GitHub Actions with a provenance attestation (locally built releases only have checksums). See [SECURITY.md](../SECURITY.md).
 
 ### Running
 
-1. Run `GMStart.exe` as Administrator (right-click → *Run as administrator*).
-2. Open Petit Planet first, or let the tool start it: if `PetitPlanet.exe` is already running the tool injects into that process; otherwise it asks for `PetitPlanet.exe` (or drop the exe onto `GMStart.exe`).
+**Quick way (Windows):**
+
+1. Run `Meguri.exe`. Pick the language on first launch (VI / EN); switch later with the VI / EN button in the top-right corner.
+2. Press **Inject into game** → **Yes** on the UAC prompt (Administrator). If `PetitPlanet.exe` is already running the tool injects into that process; otherwise it uses the saved path or opens a picker for `PetitPlanet.exe` (**Choose PetitPlanet.exe…**), then starts the game and injects. Results and the log appear in the window; **Open log folder** opens `%LOCALAPPDATA%\PetitPlanetGM`.
 3. Press <kbd>Insert</kbd> in the game window to show or hide Meguri.
+
+**Direct (without the app):** run `GMStart.exe` as Administrator; it attaches to a running game, or asks for `PetitPlanet.exe` (or drop the exe onto `GMStart.exe`) and starts the game with injection.
 
 The panel shows `waiting for game` until the runtime is bound (still loading, not in the world yet, or the game updated so `GameAssembly.dll` no longer matches this build — the tool then refuses to call the game and warns in the panel). To re-inject, close and reopen the game; never inject twice into the same process.
 
@@ -65,7 +69,7 @@ Change the bottom-right UID text (1–10 digits, leading zeros preserved) and re
 ### Windows, Wine and macOS (yaagl)
 
 - **Windows 10/11 x64**: run it as above.
-- **Wine / macOS with yaagl**: the zip also contains a `mac\` folder with `meguri-mac.command` and `HUONG-DAN.txt`. Start the game through yaagl first (get into the world), then double-click `meguri-mac.command` to inject into the running process (an "attach" run that keeps yaagl's DXMT environment intact) and press <kbd>Insert</kbd>. The script locates the yaagl directory, wine, wineprefix and game folder automatically; `MEGURI_YAAGL_DIR`, `MEGURI_WINEPREFIX` and `MEGURI_GAME_DIR` override the detection. See `mac\HUONG-DAN.txt` for details.
+- **Wine / macOS with yaagl**: download `Meguri-macOS-vX.zip`, unzip `Meguri.app` (not notarized, so right-click → **Open** the first time). Start the game through yaagl first (get into the world), then press **Inject into game** — that button runs the exact `meguri-mac.command` script bundled inside the app and shows the script's output in the window (the app does no detection of its own and has no file picker). On error the app shows the script's own message; to see everything or use the `MEGURI_*` variables, run `mac/meguri-mac.command` manually in Terminal. The Windows zip still contains a `mac\` folder with `meguri-mac.command` and `HUONG-DAN.txt` for manual use. Start the game through yaagl first (get into the world), then double-click `meguri-mac.command` to inject into the running process (an "attach" run that keeps yaagl's DXMT environment intact) and press <kbd>Insert</kbd>. The script locates the yaagl directory, wine, wineprefix and game folder automatically; `MEGURI_YAAGL_DIR`, `MEGURI_WINEPREFIX` and `MEGURI_GAME_DIR` override the detection. See `mac\HUONG-DAN.txt` for details.
 - Under Wine/macOS the overlay uses D3D11 only (the D3D12 probe is skipped because vkd3d/DXMT differ from Windows) and falls back to macOS system fonts so Vietnamese/CJK text renders.
 - Tested in Wine with a D3D11 stand-in and on Windows; not yet fully verified with the real game on macOS/DXMT.
 
