@@ -1011,7 +1011,7 @@ void DrawBrand(ImDrawList& draw, ImVec2 origin) {
     const auto point = [origin](float x, float y) { return ImVec2(origin.x+x, origin.y+y); };
     if (ui::brandTexture) {
         draw.AddImage(ui::brandTexture, origin, point(54,36));
-        draw.AddText(ImGui::GetFont(), 28.f, point(60,4), ImGui::GetColorU32(ImGuiCol_Text), ui::BrandName);
+        draw.AddText(ImGui::GetFont(), 28.f, point(47,4), ImGui::GetColorU32(ImGuiCol_Text), ui::BrandName);
         return;
     }
     draw.AddRectFilled(origin, point(36,36), IM_COL32(51,39,79,255), 10);

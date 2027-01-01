@@ -103,7 +103,7 @@ Icon trong header menu (và Card ESP) là texture nhúng từ `src/meguri_icon.i
 2. `.\tools\make-icon.ps1` (hoặc `.\tools\make-icon.ps1 -Source assets\logo-moi.png`) → sinh lại `src/meguri_icon.inl` (cần Python + Pillow + numpy; script in ra số byte và cảnh báo nếu tỉ lệ khác khung hiển thị).
 3. `.\build.ps1` → `ALL CONTRACT TESTS PASSED` (DLL nhúng icon mới).
 4. Xem thử: `GMUiPreview.vcxproj` **không nằm trong `PetitPlanetGM.sln`** nên `build.ps1` không rebuild preview — chạy MSBuild trực tiếp trên `GMUiPreview.vcxproj` (`/p:Configuration=Release /p:Platform=x64`) rồi chạy `bin\GMUiPreview.exe <thư-mục>` và xem `zh-0.png`.
-5. Không cần sửa `graphics.cpp`/`ui_preview.cpp` (dùng chung `gm::icon::IconRgba`). Khung hiển thị 54×36 px + lệch chữ `x=66` trong `DrawBrand`; ảnh vuông sẽ bị kéo dọc theo khung 3:2 — sửa `point(54,36)`/`66` nếu logo mới khác tỉ lệ.
+5. Không cần sửa `graphics.cpp`/`ui_preview.cpp` (dùng chung `gm::icon::IconRgba`). Khung hiển thị 54×36 px + lệch chữ `x=47` trong `DrawBrand` (hoa chỉ chiếm ~x 65-81 / 192 trong ảnh vuông nên chữ đặt sát hoa chứ không sát mép khung); ảnh vuông sẽ bị kéo dọc theo khung 3:2 — sửa `point(54,36)`/`47` nếu logo mới khác tỉ lệ.
 
 ### Kiến trúc runtime (tóm tắt luồng)
 
