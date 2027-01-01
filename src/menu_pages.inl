@@ -563,21 +563,10 @@ void DrawAppearancePage() {
     static uint64_t outfitCatalogVersion{};
     outfits.CopyCatalog(outfitCatalogVersion,outfitCatalog);
     static char outfitSearch[64]{};
-    static char outfitManual[11]{};
-    static uint32_t outfitManualSynced{0xFFFFFFFFu};
-    static bool outfitManualLoaded{};
-    if(!outfitManualLoaded||outfitManualSynced!=preferences.outfitId) {
-        std::string text=preferences.outfitManual;
-        if(text.empty()&&ValidOutfitId(preferences.outfitId)) text=std::to_string(preferences.outfitId);
-        sprintf_s(outfitManual,sizeof(outfitManual),"%s",text.c_str());
-        outfitManualSynced=preferences.outfitId;
-        outfitManualLoaded=true;
-    }
     bool canApply=snapshot.runtimeReady&&snapshot.playerReady&&alive&&!outfitStatus.faulted&&
         (!outfitStatus.initialized||outfitStatus.available);
     bool canLoad=snapshot.runtimeReady&&snapshot.playerReady&&alive&&!outfitStatus.faulted&&
         (!outfitStatus.initialized||outfitStatus.catalogAvailable);
-    bool canLookup=snapshot.runtimeReady&&alive&&!outfitStatus.faulted;
     auto send=[&](Action action,uint32_t id) {
         Command command; command.action=action; command.outfitId=id;
         command.playerGuid=snapshot.playerGuid; command.playerSerial=snapshot.playerSerial;
@@ -599,11 +588,11 @@ void DrawAppearancePage() {
             Note("Vào thế giới game rồi bấm nút trên để đọc danh sách ngoại hình.",
                 "Enter the game world before loading the outfit list.");
         else
-            Note("Chưa khởi tạo; bấm nút trên để đọc danh sách, hoặc áp dụng ID trực tiếp để khởi tạo.",
-                "Not initialized. Click the button above to load the list, or apply an ID directly.");
+            Note("Chưa khởi tạo; bấm nút trên để đọc danh sách ngoại hình.",
+                "Not initialized. Click the button above to load the outfit list.");
     } else if(!outfitStatus.catalogAvailable) {
         if(!outfitStatus.catalogError.empty())
-            Note("Danh sách ngoại hình không khả dụng, có thể nhập ID thủ công.","Outfit list unavailable; enter an ID manually.");
+            Note("Danh sách ngoại hình không khả dụng, hãy bấm đọc lại.","Outfit list unavailable; click load again.");
     } else if(catalogBusy) {
         float progress=outfitStatus.catalogTotal?
             float(outfitStatus.catalogLoaded)/float(outfitStatus.catalogTotal):0.f;
@@ -671,35 +660,6 @@ void DrawAppearancePage() {
     if(Button("restore-outfit","Khôi phục ngoại hình gốc","Restore original",false,ImVec2(outfitButtonWidth,0)))
         send(Action::RestoreOutfit,0);
     ImGui::EndDisabled();
-    ImGui::Spacing(); ImGui::TextUnformatted(T("Nhập ID ngoại hình thủ công","Outfit ID"));
-    float outfitIdButtonWidth=110.f;
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x-outfitIdButtonWidth-10);
-    if(ImGui::InputText("##outfit-id",outfitManual,sizeof(outfitManual),ImGuiInputTextFlags_CallbackCharFilter,
-        [](ImGuiInputTextCallbackData* data) -> int { return data->EventChar<'0'||data->EventChar>'9'; }))
-        Remember(preferences.outfitManual,std::string(outfitManual));
-    uint32_t parsedOutfit{};
-    bool validManual=ParseOutfitId(outfitManual,parsedOutfit);
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!canApply||!validManual);
-    if(Button("apply-outfit-id","Áp dụng ID","Apply ID",false,ImVec2(outfitIdButtonWidth,0))) {
-        Remember(preferences.outfitId,parsedOutfit);
-        send(Action::ApplyOutfit,parsedOutfit);
-    }
-    ImGui::EndDisabled();
-    Hint("Trang phục dùng PutOnCloth; ID tóc/mắt sẽ tự chuyển sang EquipStyle.","Cloth uses PutOnCloth; hairstyle / eye style ids are applied via EquipStyle.");
-    ImGui::Spacing();
-    float lookupButtonWidth=110.f;
-    ImGui::BeginDisabled(!canLookup||!validManual);
-    if(Button("lookup-name","Tra tên","Look up name",false,ImVec2(lookupButtonWidth,0)))
-        outfits.RequestNameLookup(parsedOutfit);
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if(validManual&&outfitStatus.nameFound&&outfitStatus.lookedUpId==parsedOutfit)
-        ImGui::TextDisabled(T("ID %u: %s","ID %u: %s"),outfitStatus.lookedUpId,outfitStatus.lookedUpName.c_str());
-    else if(validManual&&outfitStatus.lookedUpId==parsedOutfit)
-        ImGui::TextDisabled(T("Không tìm thấy tên cho ID %u","No name for ID %u"),outfitStatus.lookedUpId);
-    if(outfitManual[0]&&!validManual)
-        Note("Nhập ID ngoại hình từ 1 đến 4294967295.","Enter an outfit ID from 1 to 4294967295.");
     if(!outfitStatus.initialized) {
         if(!snapshot.runtimeReady)
             Note("Chờ kết nối runtime của game rồi có thể đọc danh sách ngoại hình thủ công.",
