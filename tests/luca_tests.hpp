@@ -12,14 +12,32 @@ inline void TestLuca() {
     require(!LucaIdText("12345678901")&&!LucaIdText("12 3")&&!LucaIdText("-1"),
         "luca draft rejects overlong or non-digit text");
     LucaEntry spring{2001,"雪泉温泉水"};
-    require(LucaMatches(spring,"")&&LucaMatches(spring,"温泉水")&&LucaMatches(spring,"2001"),
-        "luca search matches empty query, name substring and id digits");
+    require(LucaMatches(spring,"")&&LucaMatches(spring,"温泉水")&&LucaMatches(spring,"2001"),        "luca search matches empty query, name substring and id digits");
     require(!LucaMatches(spring,"999")&&!LucaMatches(spring,"峡谷"),"luca search rejects unrelated text");
     LucaEntry english{2002,"Snow Spring"};
     require(LucaMatches(english,"snow")&&LucaMatches(english,"SPRING"),
         "luca search folds ASCII case for names");
     require(LucaLabel(spring)=="雪泉温泉水 (2001)"&&LucaLabel(LucaEntry{})=="ID 0",
         "luca labels always include the numeric id");
+    {
+        uint32_t effect{};
+        require(ParseLucaEffect("1",effect)&&effect==1&&ParseLucaEffect("12",effect)&&effect==12,
+            "luca effect column parses decimal ids");
+        require(!ParseLucaEffect("",effect)&&!ParseLucaEffect("x",effect)&&!ParseLucaEffect("7,8",effect),
+            "luca effect column rejects non-numeric text");
+        require(LucaCategoryForEffect(1)==LucaCategory::Grassland&&LucaCategoryForEffect(12)==LucaCategory::Grassland,
+            "luca grass colour and grass scenery effects are Grassland");
+        require(LucaCategoryForEffect(3)==LucaCategory::Coast&&LucaCategoryForEffect(6)==LucaCategory::Coast,
+            "luca beach colour and reef/rock effects are Coast");
+        require(LucaCategoryForEffect(2)==LucaCategory::River,"luca river effect is River");
+        require(LucaCategoryForEffect(4)==LucaCategory::Cliff,"luca cliff effect is Cliff");
+        require(LucaCategoryForEffect(7)==LucaCategory::Sky&&LucaCategoryForEffect(9)==LucaCategory::Sky&&
+            LucaCategoryForEffect(10)==LucaCategory::Sky,"luca sky decoration effects are Sky");
+        require(LucaCategoryForEffect(0)==LucaCategory::Unknown&&LucaCategoryForEffect(99)==LucaCategory::Unknown,
+            "unknown luca effects fall back to Unknown");
+        LucaEntry grouped{3001,"Thảm Cỏ",static_cast<uint8_t>(LucaCategory::Grassland)};
+        require(grouped.category==static_cast<uint8_t>(LucaCategoryForEffect(12)),"luca entry stores its category");
+    }
     std::vector<uint32_t> ids;
     require(ParseLucaIdList("",ids)&&ids.empty(),"empty luca id list parses to no selection");
     require(ParseLucaIdList("201000,201018",ids)&&ids.size()==2&&ids[0]==201000&&ids[1]==201018,

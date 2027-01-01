@@ -790,16 +790,27 @@ void DrawAppearancePage() {
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##luca-search",T("Nhập tên Luca hoặc ID số","Type a Luca name or numeric ID"),
             lucaSearch,sizeof(lucaSearch));
+        static int lucaCategory{0};
+        static const char* lucaCategoryVi[]={"Tất cả","Đồng cỏ","Bờ biển","Sông","Vách núi","Bầu trời"};
+        static const char* lucaCategoryEn[]={"All","Grassland","Coast","River","Cliff","Sky"};
+        for(int k=0;k<LucaCategoryFilterCount;++k) {
+            if(k) ImGui::SameLine();
+            if(ImGui::RadioButton(T(lucaCategoryVi[k],lucaCategoryEn[k]),lucaCategory==k)) lucaCategory=k;
+        }
         std::vector<size_t> matches;
         matches.reserve(lucaCatalog.size());
-        for(size_t i=0;i<lucaCatalog.size();++i)
+        for(size_t i=0;i<lucaCatalog.size();++i) {
+            if(lucaCategory&&lucaCatalog[i].category!=lucaCategory) continue;
             if(LucaMatches(lucaCatalog[i],lucaSearch)) matches.push_back(i);
+        }
         size_t shown=std::min<size_t>(matches.size(),300);
         float listHeight=48.f;
         if(!matches.empty())
             listHeight=std::min(220.f,10.f+float(std::min<size_t>(matches.size(),7))*30.f);
         ImGui::BeginChild("luca-list",ImVec2(0,listHeight),ImGuiChildFlags_Borders);
-        if(matches.empty()) ImGui::TextDisabled(T("Không có Luca khớp","No matching Luca entries"));
+        if(matches.empty()) ImGui::TextDisabled(lucaCategory
+            ?T("Không có Luca khớp trong nhóm này","No matching Luca entries in this group")
+            :T("Không có Luca khớp","No matching Luca entries"));
         for(size_t i=0;i<shown;++i) {
             const auto& entry=lucaCatalog[matches[i]];
             std::string label=LucaLabel(entry);

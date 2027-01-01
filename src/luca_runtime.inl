@@ -25,7 +25,7 @@ struct LucaBindings {
     Ptr excelDatabase{}, tableProperty{};
     size_t databaseTableOffset{};
     Ptr tableClass{}, rowsLength{}, rows{}, rowsByKey{};
-    Ptr rowClass{}, rowId{}, rowName{};
+    Ptr rowClass{}, rowId{}, rowName{}, rowEffect{};
     bool databaseLayoutResolved{};
     Ptr localizeClass{}, localizeName{};
     Ptr typeClass{}, getTypeFromHandle{}, runtimeHandleClass{}, getTable{};
@@ -205,13 +205,22 @@ bool AcquireLucaTable(Ptr& tableData) {
     return AcquireLucaTableViaType(tableData);
 }
 
-bool LucaReadRow(Ptr row,uint32_t& id,std::string& name) {
+bool LucaReadRow(Ptr row,uint32_t& id,std::string& name,uint8_t* category=nullptr) {
     id=0;
     name.clear();
+    if(category) *category=0;
     if(!row) return false;
     if(!TryInvokeValue(lucaApi.rowId,row,nullptr,id)||!ValidLucaId(id)) return false;
     Ptr text{};
     if(TryInvokeObject(lucaApi.rowName,row,nullptr,text)) name=LucaString(text);
+    if(category) {
+        Ptr effectText{};
+        if(lucaApi.rowEffect&&TryInvokeObject(lucaApi.rowEffect,row,nullptr,effectText)) {
+            uint32_t effect=0;
+            if(ParseLucaEffect(LucaString(effectText),effect))
+                *category=static_cast<uint8_t>(LucaCategoryForEffect(effect));
+        }
+    }
     if(lucaApi.localizeName) {
         Ptr args[]={&id};
         Ptr localized{};
@@ -329,6 +338,10 @@ void InitLucaCatalog() {
         if(!lucaApi.rowId) throw std::runtime_error("Luca row id property missing");
         tryRowProperty("lucaname","System.String",nullptr,lucaApi.rowName);
         tryRowProperty("name","System.String",nullptr,lucaApi.rowName);
+        // Optional: the effect id string ("1", "12", ...) groups the fruit into
+        // the game's Luca categories; missing binding leaves the group unknown.
+        lucaApi.rowEffect=nullptr;
+        tryRowProperty("effect","System.String",nullptr,lucaApi.rowEffect);
         if(!lucaApi.rowName) {
             Ptr iterator{};
             Ptr fallback=nullptr;
@@ -482,10 +495,10 @@ void UpdateLucaCatalog(ULONGLONG now) {
         Ptr boxed{};
         if(!TryInvokeObject(lucaApi.rows,table,args,boxed)||!boxed) continue;
         Ptr row=api.unbox(boxed);
-        uint32_t id{}; std::string name;
-        if(!LucaReadRow(row,id,name)) continue;
+        uint32_t id{}; std::string name; uint8_t category{};
+        if(!LucaReadRow(row,id,name,&category)) continue;
         if(!lucaBuild.seen.insert(id).second) continue;
-        lucaBuild.entries.push_back({id,std::move(name)});
+        lucaBuild.entries.push_back({id,std::move(name),category});
         if((lucaBuild.scanned&15)==0&&std::chrono::steady_clock::now()>=deadline) break;
     }
     luca.SetCatalog(true,true,false,lucaBuild.scanned,lucaBuild.total,{},now);
@@ -496,6 +509,7 @@ void UpdateLucaCatalog(ULONGLONG now) {
     }
     std::sort(lucaBuild.entries.begin(),lucaBuild.entries.end(),
         [](const LucaEntry& a,const LucaEntry& b) {
+            if(a.category!=b.category) return a.category<b.category;
             if(a.name!=b.name) return a.name<b.name;
             return a.id<b.id;
         });

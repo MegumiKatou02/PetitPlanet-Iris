@@ -7,12 +7,45 @@
 
 namespace gm {
 
+// Category of a Luca fruit, matching the game's LukaCategoryCfgTable groups
+// (Grassland / Coast / River / Cliff / Sky). The category is derived from the
+// row's `effect` id in BLucaHeartCfg: 1 = grass colour, 12 = grass scenery,
+// 2 = river, 3 = beach colour, 6 = reef/rock, 4 = cliff, 7/9/10 = sky deco.
+enum class LucaCategory : uint8_t { Unknown = 0, Grassland, Coast, River, Cliff, Sky };
+inline constexpr int LucaCategoryFilterCount = 6; // All + the five groups
+
+inline LucaCategory LucaCategoryForEffect(uint32_t effect) {
+    switch (effect) {
+        case 1: case 12: return LucaCategory::Grassland;
+        case 3: case 6: return LucaCategory::Coast;
+        case 2: return LucaCategory::River;
+        case 4: return LucaCategory::Cliff;
+        case 7: case 9: case 10: return LucaCategory::Sky;
+        default: return LucaCategory::Unknown;
+    }
+}
+
+// Parses the decimal `effect` string of a BLucaHeartCfg row ("1", "12", ...).
+inline bool ParseLucaEffect(const std::string& text, uint32_t& effect) {
+    effect = 0;
+    if (text.empty() || text.size() > 10) return false;
+    uint64_t value = 0;
+    for (char c : text) {
+        if (c < '0' || c > '9') return false;
+        value = value * 10 + unsigned(c - '0');
+        if (value > 0xFFFFFFFFull) return false;
+    }
+    effect = static_cast<uint32_t>(value);
+    return true;
+}
+
 // A row from the game's BLucaHeartCfg table (one Luca fruit / Luca heart type).
 // Only the fields needed to build a browsable local list are retained; no
 // managed object is referenced.
 struct LucaEntry {
     uint32_t id{};
     std::string name;
+    uint8_t category{}; // gm::LucaCategory; 0 = unknown / ungrouped
 };
 
 inline bool ValidLucaId(uint32_t id) { return id != 0; }

@@ -168,7 +168,7 @@ Trạng thái: **DONE và đã được Operator test thực tế** — bấm Ap
 
 ### 7.2 UI (trang Appearance → card "Trái Luca" / "Luca fruit")
 
-- Nút **Load Luca list** (`luca.RequestCatalog()`): đọc bảng config `BLucaHeartCfg` (lucaId + tên) vào catalog local (`luca.hpp`), hỗ trợ search theo tên/ID.
+- Nút **Load Luca list** (`luca.RequestCatalog()`): đọc bảng config `BLucaHeartCfg` (lucaId + tên + cột `effect`) vào catalog local (`luca.hpp`), hỗ trợ search theo tên/ID. Bộ lọc nhóm giống trang outfit (radio): **Tất cả / Đồng cỏ / Bờ biển / Sông / Vách núi / Bầu trời** — nhóm suy ra từ `effect` (`LucaCategoryForEffect`: 1,12 = Đồng cỏ; 3,6 = Bờ biển; 2 = Sông; 4 = Vách núi; 7,9,10 = Bầu trời; còn lại = Unknown, chỉ hiện ở "Tất cả"). Catalog sort theo nhóm rồi tên. Card hiển thị giống trang outfit: không encode tên nhóm trong list, lọc bằng radio + search.
 - **Chọn nhiều quả**: click trong list để bật/tắt từng quả (`preferences.lucaIds`, tối đa 16, lưu thành `luca_ids=a,b,c`; tương thích ngược `luca_id` cũ). Ô **Luca ID** nhập tay 1..4294967295 + nút **Look up name** (`RequestNameLookup(id)`) và nút **Thêm/Add** để thêm ID thủ công vào danh sách đã chọn.
 - Nút **Apply selected Luca** (`Action::ApplyLuca`, `Command.lucaIds` + `Command.lucaId` legacy), nút **Restore original** (`Action::RestoreLuca`) — disabled nếu chưa có snapshot gốc. Hiển thị `applyMessage`, danh sách `appliedIds/appliedSlots`, `Planet tree slots: ...`.
 - Nút **Export Luca API probe report** (`RequestProbe()` → `GuardLucaProbe` → `RunLucaProbe` ghi `%LOCALAPPDATA%\PetitPlanetGM\luca-probe.txt`). Probe là read-only, gồm: class dump liên quan (tên class/field/method có token), bảng config, và `[Section: Luca apply state]`.
