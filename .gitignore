@@ -23,6 +23,6 @@ node_modules/
 *.pfx
 *.p12
 *.key
-docs/
+docs/agent.md
 *.txt
 !packaging/mac/HUONG-DAN.txt
