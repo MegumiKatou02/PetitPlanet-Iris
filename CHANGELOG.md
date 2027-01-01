@@ -10,6 +10,7 @@
 - Expanded README (Luca fruit, outfit sets, UID display, Wine/macOS).
 - Menu header (and Card ESP header) uses the `assets/meguri-icon1.png` brand icon, embedded in the DLL; the previous vector mark stays as fallback. `tools/make-icon.ps1` regenerates the embedded icon. Brand text offset adjusted for the new icon.
 - Luca fruit list: category filter (All / Grassland / Coast / River / Cliff / Sky) derived from `BLucaHeartCfg.effect`, sort by category then name.
+- Luca fruit: removed the manual ID entry, name lookup and Add button; selecting from the loaded list is the only path (same as local outfit).
 
 ## Unreleased
 
