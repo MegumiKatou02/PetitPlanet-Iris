@@ -22,6 +22,14 @@ bool IsElevated() {
     CloseHandle(token);
     return elevated;
 }
+// Wine (yaagl / CrossOver on macOS, plain Wine on Linux) has no UAC tokens, so
+// the elevation check cannot pass there even though the same user owns both
+// processes. Detect the Wine ntdll export instead of skipping the check on
+// real Windows.
+bool RunningUnderWine() {
+    HMODULE ntdll=GetModuleHandleW(L"ntdll.dll");
+    return ntdll&&GetProcAddress(ntdll,"wine_get_version")!=nullptr;
+}
 
 uintptr_t RemoteModule(DWORD pid,const wchar_t* name) {
     HANDLE s=CreateToolhelp32Snapshot(TH32CS_SNAPMODULE|TH32CS_SNAPMODULE32,pid);
@@ -191,7 +199,7 @@ std::filesystem::path ResolveDll(const std::filesystem::path& ownDir) {
     return ExtractEmbeddedDll(extracted)?extracted:std::filesystem::path{};
 }
 int wmain(int argc,wchar_t** argv) {
-    if(!IsElevated()) {
+    if(!IsElevated()&&!RunningUnderWine()) {
         MessageBoxW(nullptr,
             L"GMStart.exe cần chạy với quyền Administrator để inject vào game.\n\n"
             L"Administrator privileges are required.\n\n"

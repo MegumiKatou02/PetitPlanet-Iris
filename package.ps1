@@ -58,6 +58,19 @@ $stage=Join-Path $dist $name
 if(Test-Path $stage){ Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Copy-Item $launcher $stage
+# macOS / yaagl helper (Wine attach). Shipped next to GMStart.exe.
+$macSource=Join-Path $PSScriptRoot 'packaging/mac'
+$macStage=Join-Path $stage 'mac'
+if(Test-Path $macSource) {
+    New-Item -ItemType Directory -Path $macStage -Force | Out-Null
+    foreach($macFile in @('iris-mac.command','HUONG-DAN.txt')) {
+        $source=Join-Path $macSource $macFile
+        if(!(Test-Path $source)){ throw "Missing $source" }
+        # Copy bytes so the script keeps LF line endings and stays executable under macOS.
+        $bytes=[System.IO.File]::ReadAllBytes($source)
+        [System.IO.File]::WriteAllBytes((Join-Path $macStage $macFile),$bytes)
+    }
+}
 
 $readme=@"
 PetitPlanet Iris v$Version
@@ -96,6 +109,12 @@ KIEM TRA FILE / VERIFY
 MOI THU CHI SUA TREN MAY / CLIENT-ONLY
 Khong co yeu cau nao gui len server; Restore tra lai trang thai goc.
 Chi dung voi tai khoan / game cua ban; ban tu chiu trach nhiem.
+
+MACOS / YAAGL (Wine)
+- Thu muc mac\ chua iris-mac.command (double-click de inject vao game dang chay
+  trong prefix cua yaagl) va HUONG-DAN.txt. Xem mac\HUONG-DAN.txt.
+- Che do nay ATTACH vao game dang chay: mo game bang yaagl truoc, roi chay script.
+- Da test trong Wine (D3D11) nhung chua test voi game that tren macOS/DXMT.
 
 SOURCE / MA NGUON
 https://github.com/MegumiKatou02/PetitPlanet-Iris

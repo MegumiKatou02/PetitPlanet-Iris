@@ -64,17 +64,49 @@ inline bool LoadFonts() {
         0xFFFD,0xFFFD, 0};
     bool loaded=false,cjk=false;
     io.Fonts->TexDesiredWidth=4096;
+    auto add=[&](const std::string& path,bool isCjk) {
+        ImFontConfig config; config.MergeMode=loaded;
+        config.OversampleH=1; config.OversampleV=1;
+        if(io.Fonts->AddFontFromFileTTF(path.c_str(),17.f,&config,ranges)) {
+            loaded=true; if(isCjk) cjk=true;
+        }
+    };
     if(GetWindowsDirectoryA(windowsPath,MAX_PATH)) {
         // Retain the existing menu face, then fill missing glyphs. Windows
         // language packs vary, so no single optional font is assumed present.
         for(const char* file:{"msyh.ttc","YuGothR.ttc","meiryo.ttc","malgun.ttf","simsun.ttc","segoeui.ttf","arial.ttf"}) {
             std::string path=std::string(windowsPath)+"\\Fonts\\"+file;
             if(GetFileAttributesA(path.c_str())==INVALID_FILE_ATTRIBUTES) continue;
-            ImFontConfig config; config.MergeMode=loaded;
-            config.OversampleH=1; config.OversampleV=1;
-            if(io.Fonts->AddFontFromFileTTF(path.c_str(),17.f,&config,ranges)) {
-                loaded=true;
-                if(std::string(file)!="segoeui.ttf"&&std::string(file)!="arial.ttf") cjk=true;
+            add(path,std::string(file)!="segoeui.ttf"&&std::string(file)!="arial.ttf");
+        }
+    }
+    if(!loaded||!cjk) {
+        // Wine/yaagl (macOS): the prefix's C:\windows\Fonts has none of the
+        // Windows font files above (or only stub fonts without Vietnamese
+        // glyphs), so fall back to the host's macOS system fonts through the
+        // default Z: drive mapping (Z:\ == /). Arial Unicode has Vietnamese and
+        // CJK in one face; the others cover the rest of the macOS installs.
+        struct Candidate { const char* path; bool cjk; };
+        static const Candidate macFonts[]={
+            {"Z:\\System\\Library\\Fonts\\Supplemental\\Arial Unicode.ttf",true},
+            {"Z:\\Library\\Fonts\\Arial Unicode.ttf",true},
+            {"Z:\\System\\Library\\Fonts\\Supplemental\\Arial.ttf",false},
+            {"Z:\\System\\Library\\Fonts\\Supplemental\\Tahoma.ttf",false},
+            {"Z:\\System\\Library\\Fonts\\PingFang.ttc",true},
+            {"Z:\\System\\Library\\Fonts\\STHeiti Light.ttc",true},
+            {"Z:\\System\\Library\\Fonts\\Hiragino Sans GB.ttc",true},
+            {"Z:\\System\\Library\\Fonts\\Songti.ttc",true},
+        };
+        for(const auto& font:macFonts) {
+            if(loaded&&cjk) break;
+            if(GetFileAttributesA(font.path)==INVALID_FILE_ATTRIBUTES) continue;
+            add(font.path,font.cjk);
+        }
+        if(!loaded&&GetWindowsDirectoryA(windowsPath,MAX_PATH)) {
+            // Wine ships its own fonts under the same directory with other names.
+            for(const char* file:{"tahoma.ttf","verdana.ttf","simsun.ttc"}) {
+                if(loaded) break;
+                add(std::string(windowsPath)+"\\Fonts\\"+file,false);
             }
         }
     }

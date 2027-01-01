@@ -53,6 +53,21 @@ Set-Location E:\Repositories\PetitPlanet-Iris
 - Panel hiện `waiting for game [reconnect]` khi DLL chưa bind được runtime (chờ trong game / sai scene / runtime fault).
 - Panel báo `GameAssembly differs from fixed RVA profile (PE/SHA-256). Refresh the offline profile. No game calls made.` → `GameAssembly.dll` không khớp profile, không được gọi game; phải làm profile mới (xem mục 6).
 
+### 3.1 Chạy dưới Wine / yaagl (macOS)
+
+- **Wine/yaagl fallback** (đã test trong Wine 8.0 Linux container với D3D11 giả lập, chưa test trên macOS DXMT thật):
+  - `GMStart.exe` (`src/launcher.cpp`): `RunningUnderWine()` kiểm tra export `wine_get_version` trong `ntdll.dll`; nếu có thì bỏ qua chặn UAC `IsElevated()`.
+  - `PetitPlanetGM.dll` (`src/graphics.cpp`): cùng kiểm tra `RunningUnderWine()`; nếu có thì **bỏ qua probe D3D12** (vkd3d của Wine assert/abort process khi `D3D12CreateDevice` fail, không phải HRESULT) và chỉ hook DXGI presentation bằng swapchain D3D11. Nếu swapchain D3D11 không hỗ trợ `IDXGISwapChain3` (Wine builtin DXGI), fallback sang vtable `IDXGISwapChain` cho `Present`/`ResizeBuffers` (bỏ `Present1`/`ResizeBuffers1`). Trên Windows thật không có `wine_get_version` → hành vi cũ (D3D12 + D3D11) giữ nguyên.
+  - Hệ quả: dưới yaagl (DXMT = D3D11, hoặc D3DMetal = D3D12) overlay chỉ đi đường D3D11; D3D12 command-queue discovery hooks không được cài (chỉ cần cho vài tính năng phụ thuộc D3D12).
+- **Cách chạy trong prefix yaagl**: dùng script `packaging/mac/iris-mac.command` (được `package.ps1` chép vào `mac\` trong zip release, kèm `mac\HUONG-DAN.txt`). Cách dùng: mở game bằng yaagl trước (vào trong thế giới), rồi double-click `iris-mac.command` → nó **attach** vào process đang chạy (không tự launch game, để game giữ nguyên env DXMT của yaagl), rồi bấm `Insert`.
+  - Path mặc định của yaagl (đã xác nhận với bạn của Operator): yaagl dir `~/Library/Application Support/Yaagl PP OS`, wine loader `.../wine/bin/wine` (hoặc `wine64` nếu có — script thử `wine64` trước rồi `wine`), prefix `.../wineprefix` (yaagl resolve `./wineprefix` theo cwd = app dir), game `.../Users/<macuser>/Petit Planet/PetitPlanet.exe`.
+  - Script tự dò 3 thứ trên; override bằng `IRIS_YAAGL_DIR`, `IRIS_WINEPREFIX`, `IRIS_GAME_DIR`; `IRIS_DRY_RUN=1` chỉ in lệnh; `IRIS_FORCE=1` cho GMStart tự launch game (không khuyến nghị — thiếu env DXMT).
+  - Script export env giống yaagl (`WINEPREFIX`, `WINEMSYNC=1`, `DXMT_ENABLE_NVEXT=1`, `DXMT_LOG_PATH`, `DXMT_CONFIG_FILE`, `WINEDLLOVERRIDES=""`) và truyền path game dạng `Z:\...\PetitPlanet.exe`. Script tìm `GMStart.exe` cùng thư mục hoặc thư mục cha (nên trong zip: `mac/iris-mac.command` + `GMStart.exe` ở root).
+  - Không cần `chmod +x` nếu zip giữ mode; nếu Finder chặn thì chuột phải → Open, hoặc `chmod +x` trong Terminal. Có thể chạy tay:
+  `WINEPREFIX=~/Library/Application\ Support/Yaagl\ PP\ OS/wineprefix WINEMSYNC=1 "<yaagl>/wine/bin/wine" GMStart.exe "Z:\Users\<macuser>\Library\Application Support\Yaagl PP OS\Users\<macuser>\Petit Planet\PetitPlanet.exe"` — chú ý: path `Z:` tính từ **gốc filesystem macOS**, nên đường dẫn game thật sự là `Z:\Users\<macuser>\Library\Application Support\Yaagl PP OS\Users\...\PetitPlanet.exe`.
+  - **Font dưới Wine/macOS** (`src/menu_ui.hpp` `LoadFonts()`): ngoài `C:\windows\Fonts` (msyh/YuGoth/segoeui/arial...), khi thiếu hoặc không có CJK sẽ thử font hệ thống macOS qua ổ `Z:` (`Z:\System\Library\Fonts\Supplemental\Arial Unicode.ttf`, `Arial.ttf`, `Tahoma.ttf`, `PingFang.ttc`, `STHeiti Light.ttc`, `Hiragino Sans GB.ttc`, `Songti.ttc`, `Z:\Library\Fonts\Arial Unicode.ttf`), rồi `tahoma.ttf`/`verdana.ttf` trong Fonts của Wine; cuối cùng mới `AddFontDefault()` (ProggyClean chỉ ASCII → tiếng Việt thành ô vuông). Lý do: `C:\windows\Fonts` trong prefix Wine/yaagl không có file font Windows → UI tiếng Việt mất dấu/ô vuông. Chưa test trên Mac thật.
+  - Lưu ý: chưa xác minh với `PetitPlanet.exe` thật trên macOS/DXMT; anti-cheat của game (nếu có) không được kiểm chứng dưới Wine; `AudioSes.dll` không có trong Wine (chỉ log lỗi, không ảnh hưởng).
+
 ---
 
 ## 4. Cấu trúc code

@@ -496,6 +496,15 @@ void Hook(void* address,void* detour,void** original) {
     if(status!=MH_OK) throw std::runtime_error(std::string("CreateHook: ")+MH_StatusToString(status));
     hooks.push_back(address);
 }
+// Under Wine (yaagl / CrossOver) the D3D12 path may not exist (DXMT is D3D11
+// only, and software vkd3d can fail device creation). Detect Wine so the
+// D3D11-only fallback can skip the D3D12 probe entirely: a failing
+// D3D12CreateDevice inside Wine's vkd3d aborts the process, it is not a
+// recoverable HRESULT.
+bool RunningUnderWine() {
+    HMODULE ntdll=GetModuleHandleW(L"ntdll.dll");
+    return ntdll&&GetProcAddress(ntdll,"wine_get_version")!=nullptr;
+}
 }
 bool InstallGraphicsHooks() {
     installingGraphics=true;
@@ -506,33 +515,65 @@ bool InstallGraphicsHooks() {
         RegisterClassW(&wc); dummy=CreateWindowW(wc.lpszClassName,L"",WS_OVERLAPPEDWINDOW,0,0,32,32,nullptr,nullptr,selfModule,nullptr);
         if(!dummy) throw std::runtime_error("Dummy window failed");
         ComPtr<IDXGIFactory4> factory; Check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)),"DXGI factory");
-        ComPtr<ID3D12Device> device; Check(D3D12CreateDevice(nullptr,D3D_FEATURE_LEVEL_11_0,IID_PPV_ARGS(&device)),"D3D12 device");
-        D3D12_COMMAND_QUEUE_DESC qd{}; qd.Type=D3D12_COMMAND_LIST_TYPE_DIRECT;
-        ComPtr<ID3D12CommandQueue> queue; Check(device->CreateCommandQueue(&qd,IID_PPV_ARGS(&queue)),"Dummy queue");
-        DXGI_SWAP_CHAIN_DESC1 sd{}; sd.Width=sd.Height=32; sd.BufferCount=2; sd.Format=DXGI_FORMAT_R8G8B8A8_UNORM; sd.SampleDesc.Count=1;
-        sd.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT; sd.SwapEffect=DXGI_SWAP_EFFECT_FLIP_DISCARD;
-        ComPtr<IDXGISwapChain1> swap; Check(factory->CreateSwapChainForHwnd(queue.Get(),dummy,&sd,nullptr,nullptr,&swap),"Dummy swapchain");
-        ComPtr<IDXGISwapChain3> s3; Check(swap.As(&s3),"Dummy Swapchain3");
-        auto fv=*reinterpret_cast<void***>(factory.Get()), sv=*reinterpret_cast<void***>(s3.Get());
-        Hook(fv[10],reinterpret_cast<void*>(Create),reinterpret_cast<void**>(&originalCreate));
-        Hook(fv[15],reinterpret_cast<void*>(CreateHwnd),reinterpret_cast<void**>(&originalCreateHwnd));
-        Hook(sv[8],reinterpret_cast<void*>(Present),reinterpret_cast<void**>(&originalPresent));
-        Hook(sv[13],reinterpret_cast<void*>(Resize),reinterpret_cast<void**>(&originalResize));
-        Hook(sv[22],reinterpret_cast<void*>(Present1),reinterpret_cast<void**>(&originalPresent1));
-        Hook(sv[39],reinterpret_cast<void*>(Resize1),reinterpret_cast<void**>(&originalResize1));
-        ComPtr<ID3D12CommandAllocator> allocator;
-        Check(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,IID_PPV_ARGS(&allocator)),"Discovery allocator");
-        ComPtr<ID3D12GraphicsCommandList> list;
-        Check(device->CreateCommandList(0,D3D12_COMMAND_LIST_TYPE_DIRECT,allocator.Get(),nullptr,IID_PPV_ARGS(&list)),"Discovery list");
-        auto qv=*reinterpret_cast<void***>(queue.Get()),lv=*reinterpret_cast<void***>(list.Get());
-        Hook(qv[10],reinterpret_cast<void*>(Execute),reinterpret_cast<void**>(&originalExecute));
-        Hook(lv[26],reinterpret_cast<void*>(Barrier),reinterpret_cast<void**>(&originalBarrier));
-        Hook(lv[10],reinterpret_cast<void*>(ResetList),reinterpret_cast<void**>(&originalResetList));
+        // The presentation hooks only need one swapchain instance to read vtable
+        // addresses from. D3D12 is preferred (it also exposes the command queue
+        // discovery hooks), but Wine/DXMT has D3D11 only: fall back to a D3D11
+        // swapchain instead of refusing to install every hook.
+        // Wine's vkd3d aborts the whole process when D3D12CreateDevice fails
+        // instead of returning an HRESULT, so under Wine the probe is skipped.
+        ComPtr<IDXGISwapChain3> s3;
+        bool d3d12=false;
+        if(RunningUnderWine()) {
+            Log("Wine detected: skipping D3D12 probe, using D3D11 presentation hooks only");
+        } else try {
+            ComPtr<ID3D12Device> device; Check(D3D12CreateDevice(nullptr,D3D_FEATURE_LEVEL_11_0,IID_PPV_ARGS(&device)),"D3D12 device");
+            D3D12_COMMAND_QUEUE_DESC qd{}; qd.Type=D3D12_COMMAND_LIST_TYPE_DIRECT;
+            ComPtr<ID3D12CommandQueue> queue; Check(device->CreateCommandQueue(&qd,IID_PPV_ARGS(&queue)),"Dummy queue");
+            DXGI_SWAP_CHAIN_DESC1 sd{}; sd.Width=sd.Height=32; sd.BufferCount=2; sd.Format=DXGI_FORMAT_R8G8B8A8_UNORM; sd.SampleDesc.Count=1;
+            sd.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT; sd.SwapEffect=DXGI_SWAP_EFFECT_FLIP_DISCARD;
+            ComPtr<IDXGISwapChain1> swap; Check(factory->CreateSwapChainForHwnd(queue.Get(),dummy,&sd,nullptr,nullptr,&swap),"Dummy swapchain");
+            Check(swap.As(&s3),"Dummy Swapchain3");
+            ComPtr<ID3D12CommandAllocator> allocator;
+            Check(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,IID_PPV_ARGS(&allocator)),"Discovery allocator");
+            ComPtr<ID3D12GraphicsCommandList> list;
+            Check(device->CreateCommandList(0,D3D12_COMMAND_LIST_TYPE_DIRECT,allocator.Get(),nullptr,IID_PPV_ARGS(&list)),"Discovery list");
+            auto qv=*reinterpret_cast<void***>(queue.Get()),lv=*reinterpret_cast<void***>(list.Get());
+            Hook(qv[10],reinterpret_cast<void*>(Execute),reinterpret_cast<void**>(&originalExecute));
+            Hook(lv[26],reinterpret_cast<void*>(Barrier),reinterpret_cast<void**>(&originalBarrier));
+            Hook(lv[10],reinterpret_cast<void*>(ResetList),reinterpret_cast<void**>(&originalResetList));
+            d3d12=true;
+        } catch(const std::exception& e) {
+            // Not fatal: D3D11-only hosts still get the overlay.
+            Log("D3D12 unavailable (%s); installing D3D11 presentation hooks only",e.what());
+        }
         // DXGI can use a separate implementation for D3D11 swapchains.
         DXGI_SWAP_CHAIN_DESC d11{}; d11.BufferDesc.Width=d11.BufferDesc.Height=32; d11.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
         d11.SampleDesc.Count=1; d11.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT; d11.BufferCount=2; d11.OutputWindow=dummy; d11.Windowed=TRUE; d11.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
         ComPtr<IDXGISwapChain> swap11; ComPtr<ID3D11Device> device11; ComPtr<ID3D11DeviceContext> context11;
-        if(SUCCEEDED(D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,nullptr,0,D3D11_SDK_VERSION,&d11,&swap11,&device11,nullptr,&context11))) {
+        bool d3d11=SUCCEEDED(D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,0,nullptr,0,D3D11_SDK_VERSION,
+            &d11,&swap11,&device11,nullptr,&context11))&&swap11;
+        bool hasS3=d3d12;
+        if(!s3&&d3d11) {
+            // swap11 is IDXGISwapChain. If DXGI hands out an older implementation
+            // (Wine's builtin DXGI has no IDXGISwapChain3), QueryInterface for the
+            // newer interfaces fails, so fall back to the base vtable for Present
+            // and ResizeBuffers and install only the hooks that exist.
+            HRESULT q=swap11.As(&s3);
+            if(SUCCEEDED(q)) hasS3=true;
+            else Log("D3D11 swapchain has no IDXGISwapChain3 (0x%08lX); hooking base IDXGISwapChain",q);
+        }
+        IUnknown* swapObj=s3?s3.Get():swap11.Get();
+        if(!swapObj) throw std::runtime_error("No DXGI swapchain (neither D3D12 nor D3D11) for hook discovery");
+        auto fv=*reinterpret_cast<void***>(factory.Get()), sv=*reinterpret_cast<void***>(swapObj);
+        Hook(fv[10],reinterpret_cast<void*>(Create),reinterpret_cast<void**>(&originalCreate));
+        Hook(fv[15],reinterpret_cast<void*>(CreateHwnd),reinterpret_cast<void**>(&originalCreateHwnd));
+        Hook(sv[8],reinterpret_cast<void*>(Present),reinterpret_cast<void**>(&originalPresent));
+        Hook(sv[13],reinterpret_cast<void*>(Resize),reinterpret_cast<void**>(&originalResize));
+        if(hasS3) {
+            Hook(sv[22],reinterpret_cast<void*>(Present1),reinterpret_cast<void**>(&originalPresent1));
+            Hook(sv[39],reinterpret_cast<void*>(Resize1),reinterpret_cast<void**>(&originalResize1));
+        }
+        if(d3d11) {
             auto v=*reinterpret_cast<void***>(swap11.Get());
             if(v[8]!=sv[8]) Hook(v[8],reinterpret_cast<void*>(PresentAlt),reinterpret_cast<void**>(&originalPresentAlt));
             if(v[13]!=sv[13]) Hook(v[13],reinterpret_cast<void*>(ResizeAlt),reinterpret_cast<void**>(&originalResizeAlt));
@@ -542,7 +583,8 @@ bool InstallGraphicsHooks() {
         auto status=MH_ApplyQueued(); if(status!=MH_OK) throw std::runtime_error(MH_StatusToString(status));
         DestroyWindow(dummy); UnregisterClassW(wc.lpszClassName,selfModule);
         installingGraphics=false;
-        Log("DXGI Present/Present1, ResizeBuffers/ResizeBuffers1, factory hooks installed");
+        Log("DXGI Present/Present1, ResizeBuffers/ResizeBuffers1, factory hooks installed (D3D12=%d, D3D11=%d, wine=%d)",
+            d3d12?1:0,d3d11?1:0,RunningUnderWine()?1:0);
         return true;
     } catch(const std::exception& e) {
         for(auto address:hooks) { MH_DisableHook(address); MH_RemoveHook(address); }

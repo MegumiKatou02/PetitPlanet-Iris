@@ -25,3 +25,4 @@ node_modules/
 *.key
 docs/
 *.txt
+!packaging/mac/HUONG-DAN.txt
