@@ -2,6 +2,7 @@
 #include "../src/common.hpp"
 #include "../src/menu_ui.hpp"
 #include "../src/menu_preferences.hpp"
+#include "../src/meguri_icon.inl"
 #include "../src/display_text.hpp"
 #include "imgui_internal.h"
 #include "backends/imgui_impl_dx11.h"
@@ -50,6 +51,18 @@ int wmain(int argc,wchar_t** argv) {
         io.DisplaySize=ImVec2(float(desc.Width),float(desc.Height)); io.DeltaTime=1.f/120;
         if(!gm::ui::LoadFonts()) throw std::runtime_error("Chinese font unavailable for preview");
         gm::ui::ApplyTheme(); if(!ImGui_ImplDX11_Init(device.Get(),context.Get())) throw std::runtime_error("Preview backend failed");
+        // Use the same embedded brand icon as the production renderer.
+        {
+            D3D11_TEXTURE2D_DESC iconDesc{}; iconDesc.Width=gm::icon::IconWidth; iconDesc.Height=gm::icon::IconHeight;
+            iconDesc.MipLevels=iconDesc.ArraySize=1; iconDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+            iconDesc.SampleDesc.Count=1; iconDesc.Usage=D3D11_USAGE_IMMUTABLE; iconDesc.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+            D3D11_SUBRESOURCE_DATA iconData{}; iconData.pSysMem=gm::icon::IconRgba; iconData.SysMemPitch=gm::icon::IconWidth*4;
+            ComPtr<ID3D11Texture2D> iconTexture; Check(device->CreateTexture2D(&iconDesc,&iconData,&iconTexture));
+            ComPtr<ID3D11ShaderResourceView> iconView; Check(device->CreateShaderResourceView(iconTexture.Get(),nullptr,&iconView));
+            // Leave one view alive for the lifetime of the preview process.
+            auto* held=new ComPtr<ID3D11ShaderResourceView>(iconView);
+            gm::ui::SetBrandTexture(reinterpret_cast<ImTextureID>(held->Get()));
+        }
         gm::Snapshot snapshot; snapshot.runtimeReady=snapshot.playerReady=snapshot.fpsAvailable=true;
         snapshot.unstuckAvailable=snapshot.unstuckReady=true; snapshot.playerGuid=42; snapshot.playerSerial=1;
         snapshot.fpsRequested=snapshot.fpsUnlocked=true; snapshot.targetFrameRate=-1; snapshot.position={143.25f,9.75f,-62.5f};

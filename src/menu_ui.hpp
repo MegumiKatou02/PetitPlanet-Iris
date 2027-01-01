@@ -12,6 +12,9 @@ inline constexpr bool TtxmEdition = false;
 inline constexpr char ReleasesUrl[] = "https://github.com/MegumiKatou02/PetitPlanet-Meguri/releases";
 inline constexpr char BrandName[] = "Meguri";
 inline constexpr char MenuWindowName[] = "Meguri##GM";
+// GPU texture of the brand icon set by the renderer; 0 falls back to the vector mark.
+inline ImTextureID brandTexture = 0;
+inline void SetBrandTexture(ImTextureID texture) { brandTexture = texture; }
 
 constexpr ImVec4 Rgb(unsigned hex) {
     return ImVec4(float((hex >> 16) & 255) / 255.f, float((hex >> 8) & 255) / 255.f,

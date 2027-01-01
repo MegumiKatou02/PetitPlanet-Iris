@@ -1,5 +1,6 @@
 #include "common.hpp"
 #include "menu_ui.hpp"
+#include "meguri_icon.inl"
 #include "imgui.h"
 #include "backends/imgui_impl_win32.h"
 #include "backends/imgui_impl_dx12.h"
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <string>
+#include <cstring>
 #include <imm.h>
 #pragma comment(lib,"imm32.lib")
 
@@ -66,7 +68,35 @@ struct Renderer {
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> rtvs;
     ComPtr<ID3D11Device> device11; ComPtr<ID3D11DeviceContext> context11;
     ComPtr<ID3D11RenderTargetView> target11;
+    // Brand icon texture (menu header). DX11 uses the SRV pointer as texture ID,
+    // DX12 the GPU descriptor handle from the SRV pool.
+    ComPtr<ID3D11ShaderResourceView> icon11;
+    ComPtr<ID3D12Resource> icon12;
+    D3D12_CPU_DESCRIPTOR_HANDLE icon12Cpu{};
 } renderer;
+// SRV slots in the DX12 heap: ImGui's font atlas takes the first free slot at
+// init, the brand icon the next one; both are returned on shutdown/reset.
+struct SrvPool {
+    UINT capacity{},increment{}; D3D12_CPU_DESCRIPTOR_HANDLE cpu{}; D3D12_GPU_DESCRIPTOR_HANDLE gpu{};
+    unsigned used{};
+    void Reset(ID3D12Device* device,ID3D12DescriptorHeap* heap,UINT slots) {
+        capacity=slots; used=0;
+        increment=device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        cpu=heap->GetCPUDescriptorHandleForHeapStart(); gpu=heap->GetGPUDescriptorHandleForHeapStart();
+    }
+    bool Alloc(D3D12_CPU_DESCRIPTOR_HANDLE* outCpu,D3D12_GPU_DESCRIPTOR_HANDLE* outGpu) {
+        for(UINT i=0;i<capacity;++i) if(!(used&(1u<<i))) {
+            used|=1u<<i; outCpu->ptr=cpu.ptr+UINT64(i)*increment; outGpu->ptr=gpu.ptr+UINT64(i)*increment; return true;
+        }
+        outCpu->ptr=0; outGpu->ptr=0; return false;
+    }
+    void Free(D3D12_CPU_DESCRIPTOR_HANDLE slot) {
+        if(!increment||slot.ptr<cpu.ptr) return;
+        UINT64 index=(slot.ptr-cpu.ptr)/increment;
+        if(index<capacity) used&=~(1u<<index);
+    }
+};
+SrvPool srvPool;
 void Check(HRESULT hr,const char* what) {
     if(FAILED(hr)) { char text[256]; sprintf_s(text,"%s failed (0x%08lX)",what,hr); throw std::runtime_error(text); }
 }
@@ -212,6 +242,9 @@ bool ResetRenderer() {
             SetWindowLongPtrW(renderer.window,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(renderer.oldProc));
     }
     if(renderer.fenceEvent) CloseHandle(renderer.fenceEvent);
+    // Stop the UI from drawing a descriptor that is about to be released.
+    ui::SetBrandTexture(0);
+    if(renderer.icon12Cpu.ptr) srvPool.Free(renderer.icon12Cpu);
     renderer=Renderer{};
     overlayActive=false;
     return true;
@@ -220,6 +253,79 @@ DXGI_FORMAT RtvFormat(DXGI_FORMAT format) {
     if(format==DXGI_FORMAT_R8G8B8A8_TYPELESS) return DXGI_FORMAT_R8G8B8A8_UNORM;
     if(format==DXGI_FORMAT_B8G8R8A8_TYPELESS) return DXGI_FORMAT_B8G8R8A8_UNORM;
     return format;
+}
+bool CreateIconTexture11() {
+    D3D11_TEXTURE2D_DESC td{}; td.Width=gm::icon::IconWidth; td.Height=gm::icon::IconHeight;
+    td.MipLevels=td.ArraySize=1; td.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.SampleDesc.Count=1; td.Usage=D3D11_USAGE_IMMUTABLE; td.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA data{}; data.pSysMem=gm::icon::IconRgba; data.SysMemPitch=gm::icon::IconWidth*4;
+    ComPtr<ID3D11Texture2D> texture; Check(renderer.device11->CreateTexture2D(&td,&data,&texture),"Brand icon texture (D3D11)");
+    Check(renderer.device11->CreateShaderResourceView(texture.Get(),nullptr,&renderer.icon11),"Brand icon SRV (D3D11)");
+    ui::SetBrandTexture(reinterpret_cast<ImTextureID>(renderer.icon11.Get()));
+    return true;
+}
+bool CreateIconTexture12() {
+    auto d=renderer.device12.Get();
+    D3D12_HEAP_PROPERTIES defaultHeap{}; defaultHeap.Type=D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC rd{}; rd.Dimension=D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    rd.Width=gm::icon::IconWidth; rd.Height=gm::icon::IconHeight; rd.DepthOrArraySize=1; rd.MipLevels=1;
+    rd.Format=DXGI_FORMAT_R8G8B8A8_UNORM; rd.SampleDesc.Count=1; rd.Layout=D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    Check(d->CreateCommittedResource(&defaultHeap,D3D12_HEAP_FLAG_NONE,&rd,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&renderer.icon12)),"Brand icon texture (D3D12)");
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{}; UINT rows{}; UINT64 rowBytes{},total{};
+    d->GetCopyableFootprints(&rd,0,1,0,&footprint,&rows,&rowBytes,&total);
+    D3D12_HEAP_PROPERTIES uploadHeap{}; uploadHeap.Type=D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC buffer{}; buffer.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;
+    buffer.Width=total; buffer.Height=1; buffer.DepthOrArraySize=1; buffer.MipLevels=1;
+    buffer.SampleDesc.Count=1; buffer.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ComPtr<ID3D12Resource> upload;
+    Check(d->CreateCommittedResource(&uploadHeap,D3D12_HEAP_FLAG_NONE,&buffer,D3D12_RESOURCE_STATE_GENERIC_READ,nullptr,IID_PPV_ARGS(&upload)),"Brand icon upload buffer");
+    unsigned char* mapped{};
+    Check(upload->Map(0,nullptr,reinterpret_cast<void**>(&mapped)),"Brand icon upload map");
+    for(UINT y=0;y<gm::icon::IconHeight;++y)
+        std::memcpy(mapped+footprint.Offset+size_t(y)*footprint.Footprint.RowPitch,
+            gm::icon::IconRgba+size_t(y)*gm::icon::IconWidth*4,gm::icon::IconWidth*4);
+    upload->Unmap(0,nullptr);
+    D3D12_CPU_DESCRIPTOR_HANDLE iconCpu{}; D3D12_GPU_DESCRIPTOR_HANDLE iconGpu{};
+    if(!srvPool.Alloc(&iconCpu,&iconGpu)) throw std::runtime_error("No SRV slot for brand icon");
+    renderer.icon12Cpu=iconCpu;
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv{}; srv.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+    srv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D; srv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srv.Texture2D.MipLevels=1;
+    d->CreateShaderResourceView(renderer.icon12.Get(),&srv,iconCpu);
+    // One-off upload on a private allocator/list/fence so the frame loop's
+    // command list and frame fence counters stay untouched.
+    ComPtr<ID3D12CommandAllocator> allocator; Check(d->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,IID_PPV_ARGS(&allocator)),"Brand icon allocator");
+    ComPtr<ID3D12GraphicsCommandList> list; Check(d->CreateCommandList(0,D3D12_COMMAND_LIST_TYPE_DIRECT,allocator.Get(),nullptr,IID_PPV_ARGS(&list)),"Brand icon command list");
+    D3D12_TEXTURE_COPY_LOCATION dst{},src{};
+    dst.pResource=renderer.icon12.Get(); dst.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; dst.SubresourceIndex=0;
+    src.pResource=upload.Get(); src.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; src.PlacedFootprint=footprint;
+    list->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
+    D3D12_RESOURCE_BARRIER barrier{}; barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource=renderer.icon12.Get(); barrier.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    barrier.Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_DEST; barrier.Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    list->ResourceBarrier(1,&barrier);
+    Check(list->Close(),"Brand icon command list close");
+    ComPtr<ID3D12Fence> fence; Check(d->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&fence)),"Brand icon fence");
+    HANDLE event=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+    if(!event) throw std::runtime_error("Brand icon fence event failed");
+    ID3D12CommandList* lists[]={list.Get()}; renderer.queue->ExecuteCommandLists(1,lists);
+    bool done=SUCCEEDED(renderer.queue->Signal(fence.Get(),1))&&SUCCEEDED(fence->SetEventOnCompletion(1,event))&&
+        WaitForSingleObject(event,2000)==WAIT_OBJECT_0;
+    CloseHandle(event);
+    if(!done) throw std::runtime_error("Brand icon upload timed out");
+    ui::SetBrandTexture(iconGpu.ptr);
+    return true;
+}
+void CreateIconTexture() {
+    // The icon is cosmetic: any failure keeps the vector fallback and the overlay running.
+    try {
+        if(renderer.version==12) CreateIconTexture12(); else CreateIconTexture11();
+    } catch(const std::exception& e) {
+        ui::SetBrandTexture(0);
+        if(renderer.icon12Cpu.ptr) { srvPool.Free(renderer.icon12Cpu); renderer.icon12Cpu={}; }
+        renderer.icon12.Reset(); renderer.icon11.Reset();
+        Log("[UI] brand icon texture unavailable: %s",e.what());
+    }
 }
 bool InitRenderer(IDXGISwapChain* swap) {
     DXGI_SWAP_CHAIN_DESC desc{}; Check(swap->GetDesc(&desc),"Swapchain descriptor");
@@ -257,8 +363,9 @@ bool InitRenderer(IDXGISwapChain* swap) {
         auto d=renderer.device12.Get();
         D3D12_DESCRIPTOR_HEAP_DESC hd{}; hd.Type=D3D12_DESCRIPTOR_HEAP_TYPE_RTV; hd.NumDescriptors=renderer.count;
         Check(d->CreateDescriptorHeap(&hd,IID_PPV_ARGS(&renderer.rtvHeap)),"RTV heap");
-        hd.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors=1; hd.Flags=D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+        hd.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; hd.NumDescriptors=2; hd.Flags=D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         Check(d->CreateDescriptorHeap(&hd,IID_PPV_ARGS(&renderer.srvHeap)),"SRV heap");
+        srvPool.Reset(d,renderer.srvHeap.Get(),2);
         renderer.frames.resize(renderer.count); renderer.targets12.resize(renderer.count); renderer.rtvs.resize(renderer.count);
         auto handle=renderer.rtvHeap->GetCPUDescriptorHandleForHeapStart();
         UINT increment=d->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
@@ -290,13 +397,14 @@ bool InitRenderer(IDXGISwapChain* swap) {
         ImGui_ImplDX12_InitInfo info{}; info.Device=renderer.device12.Get(); info.CommandQueue=renderer.queue.Get();
         info.NumFramesInFlight=renderer.count; info.RTVFormat=RtvFormat(desc.BufferDesc.Format);
         info.SrvDescriptorHeap=renderer.srvHeap.Get();
-        info.SrvDescriptorAllocFn=[](ImGui_ImplDX12_InitInfo* i,D3D12_CPU_DESCRIPTOR_HANDLE* c,D3D12_GPU_DESCRIPTOR_HANDLE* g) {
-            *c=i->SrvDescriptorHeap->GetCPUDescriptorHandleForHeapStart(); *g=i->SrvDescriptorHeap->GetGPUDescriptorHandleForHeapStart();
+        info.SrvDescriptorAllocFn=[](ImGui_ImplDX12_InitInfo*,D3D12_CPU_DESCRIPTOR_HANDLE* c,D3D12_GPU_DESCRIPTOR_HANDLE* g) {
+            if(!srvPool.Alloc(c,g)) throw std::runtime_error("SRV descriptor pool exhausted");
         };
-        info.SrvDescriptorFreeFn=[](ImGui_ImplDX12_InitInfo*,D3D12_CPU_DESCRIPTOR_HANDLE,D3D12_GPU_DESCRIPTOR_HANDLE){};
+        info.SrvDescriptorFreeFn=[](ImGui_ImplDX12_InitInfo*,D3D12_CPU_DESCRIPTOR_HANDLE c,D3D12_GPU_DESCRIPTOR_HANDLE){ srvPool.Free(c); };
         renderer.backend=ImGui_ImplDX12_Init(&info);
     } else renderer.backend=ImGui_ImplDX11_Init(renderer.device11.Get(),renderer.context11.Get());
     if(!renderer.backend) throw std::runtime_error("ImGui renderer init failed");
+    CreateIconTexture();
     SetLastError(0); renderer.oldProc=reinterpret_cast<WNDPROC>(SetWindowLongPtrW(target,GWLP_WNDPROC,reinterpret_cast<LONG_PTR>(WindowProc)));
     if(!renderer.oldProc) throw std::runtime_error("Window subclass failed");
     Log("Overlay active: Direct3D %d, buffers=%u, format=%u, HWND=%p",renderer.version,renderer.count,desc.BufferDesc.Format,target);

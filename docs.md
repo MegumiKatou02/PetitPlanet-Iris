@@ -95,6 +95,16 @@ Tất cả code runtime nằm trong anonymous namespace của `src/runtime.cpp`,
 | `src/build_zoom*.hpp/.inl`, `fishing*`, `collect*`, `pickup_runtime.inl`, `esp*`, `auto_drop*`, `auto_cook*`, `card_probe_runtime.inl`, `dialogue*`, `loadlimit*`, `misc*`, `uid_display*`, `unstuck*`, `watering*`, `tree*`, `creature_runtime.inl`, `collection_assist*`, `fps_unlocker.hpp`, `hotkeys.hpp`, `display_text.hpp`, `menu_preferences.hpp` | Các module tính năng khác. |
 | `tests/` | Contract tests offline + fixture. Không gọi game. |
 
+### Đổi logo menu (icon thương hiệu)
+
+Icon trong header menu (và Card ESP) là texture nhúng từ `src/meguri_icon.inl` (ảnh 192×128 RGBA, `alpha = max(r,g,b)` để nền đen thành trong suốt). Ảnh nguồn chuẩn hiện tại: `assets/meguri-icon1.png`. Nếu không có texture, `DrawBrand` (`src/menu_pages.inl`) tự rơi về icon vector cũ.
+
+1. Thay ảnh mới vào `assets/` (khuyến nghị vuông hoặc 3:2, nền tối/đen). Giữ tên `assets/meguri-icon1.png` hoặc truyền đường dẫn khác.
+2. `.\tools\make-icon.ps1` (hoặc `.\tools\make-icon.ps1 -Source assets\logo-moi.png`) → sinh lại `src/meguri_icon.inl` (cần Python + Pillow + numpy; script in ra số byte và cảnh báo nếu tỉ lệ khác khung hiển thị).
+3. `.\build.ps1` → `ALL CONTRACT TESTS PASSED` (DLL nhúng icon mới).
+4. Xem thử: `GMUiPreview.vcxproj` **không nằm trong `PetitPlanetGM.sln`** nên `build.ps1` không rebuild preview — chạy MSBuild trực tiếp trên `GMUiPreview.vcxproj` (`/p:Configuration=Release /p:Platform=x64`) rồi chạy `bin\GMUiPreview.exe <thư-mục>` và xem `zh-0.png`.
+5. Không cần sửa `graphics.cpp`/`ui_preview.cpp` (dùng chung `gm::icon::IconRgba`). Khung hiển thị 54×36 px + lệch chữ `x=66` trong `DrawBrand`; ảnh vuông sẽ bị kéo dọc theo khung 3:2 — sửa `point(54,36)`/`66` nếu logo mới khác tỉ lệ.
+
 ### Kiến trúc runtime (tóm tắt luồng)
 
 1. `RuntimeTick()` (Unity thread): `ThreadScope(InRuntime)`, `GuardedTick()` → `TickImpl()`.
