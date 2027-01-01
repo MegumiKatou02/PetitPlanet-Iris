@@ -26,6 +26,7 @@ NEU BAO LOI
 - "Khong tim thay wineprefix": mo game bang yaagl mot lan de yaagl tao prefix.
 - "Khong thay PetitPlanet.exe": game cai o cho khac, chay lai bang:
       IRIS_GAME_DIR="/duong/dan/Petit Planet" ./iris-mac.command
+  (thu muc chua PetitPlanet.exe, vd "/Users/tenban/Petit Planet")
 - GMStart tra ve ma loi khac 0: game vua cap nhat co the khong tuong thich,
   can ban build Iris moi.
 - Neu can xem script se chay dung lenh gi (khong inject):

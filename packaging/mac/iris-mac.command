@@ -36,13 +36,19 @@ Chay game bang yaagl mot lan de yaagl tao prefix, roi thu lai."
 # --- game directory --------------------------------------------------------
 GAME_DIR="${IRIS_GAME_DIR:-}"
 if [ -z "$GAME_DIR" ]; then
-    # yaagl: <yaaglDir>/Users/<macuser>/Petit Planet/PetitPlanet.exe
-    for candidate in "$YAAGL_DIR"/Users/*/"Petit Planet"; do
-        if [ -f "$candidate/PetitPlanet.exe" ]; then GAME_DIR="$candidate"; fi
+    # yaagl: <yaaglDir>/Users/<macuser>/Petit Planet/PetitPlanet.exe.
+    # Some installs keep the game under the macOS user folder instead
+    # (~/Petit Planet), so try that too before giving up.
+    for base in "$YAAGL_DIR" "$HOME"; do
+        for candidate in "$base"/Users/*/"Petit Planet" "$base"/"Petit Planet"; do
+            if [ -f "$candidate/PetitPlanet.exe" ]; then GAME_DIR="$candidate"; fi
+        done
+        [ -z "$GAME_DIR" ] || break
     done
 fi
 [ -n "$GAME_DIR" ] || die "Khong tim thay thu muc game 'Petit Planet' trong:
   $YAAGL_DIR/Users/*/Petit Planet
+  ~/Petit Planet
 Cai game trong yaagl truoc, hoac chay lai voi:
   IRIS_GAME_DIR=\"/duong/dan/Petit Planet\" ./iris-mac.command"
 [ -f "$GAME_DIR/PetitPlanet.exe" ] || die "Khong thay PetitPlanet.exe trong: $GAME_DIR"
