@@ -205,7 +205,7 @@ int wmain(int argc,wchar_t** argv) {
             L"Administrator privileges are required.\n\n"
             L"Chuột phải GMStart.exe → \"Run as administrator\".\n"
             L"Right-click GMStart.exe → \"Run as administrator\".",
-            L"PetitPlanet Iris",MB_OK|MB_ICONWARNING|MB_SETFOREGROUND|MB_TOPMOST);
+            L"Petit Planet Meguri",MB_OK|MB_ICONWARNING|MB_SETFOREGROUND|MB_TOPMOST);
         return 1;
     }
     wchar_t own[32768]{}; GetModuleFileNameW(nullptr,own,32768);

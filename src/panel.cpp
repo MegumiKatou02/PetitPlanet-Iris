@@ -39,7 +39,7 @@ void DrawEsp() {
         draw->AddText(ImVec2(left,top),color,text.c_str()); draw->PopClipRect();
     }
 }
-void DrawIrisBrand(ImDrawList& draw,ImVec2 origin);
+void DrawBrand(ImDrawList& draw,ImVec2 origin);
 void DrawCardEsp() {
     if(!cardProbeEnabled||cardProbeState!=1) return;
     auto s=ReadCardEsp(); auto now=GetTickCount64();
@@ -53,7 +53,7 @@ void DrawCardEsp() {
         ImGuiWindowFlags_NoFocusOnAppearing|ImGuiWindowFlags_NoNav|ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoMove);
     const auto header=ImGui::GetCursorScreenPos();
     const float headerY=ImGui::GetCursorPosY();
-    DrawIrisBrand(*ImGui::GetWindowDrawList(),header);
+    DrawBrand(*ImGui::GetWindowDrawList(),header);
     const char* title=zh?"ESP thẻ bài":"Card ESP";
     ImGui::SetCursorPos(ImVec2(ImGui::GetWindowContentRegionMax().x-ImGui::CalcTextSize(title).x,headerY+10));
     ImGui::TextColored(ui::palette::Accent,"%s",title);

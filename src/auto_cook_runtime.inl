@@ -402,7 +402,7 @@ void AutoCookTick(const Snapshot& s) {
         cookProgress.pending.clear(); cookProgress.reward=0; cookPlayer=0; cookEnd={};
         StopAutoCook("World changed / cảnh hoặc nhân vật thay đổi, đã dừng"); return;
     }
-    // Teardown does not depend on the bag/catalog still being readable or Iris being hidden.
+    // Teardown does not depend on the bag/catalog still being readable or Meguri being hidden.
     if(UpdateCookEnd(s)) return;
     std::vector<CookStack> bag;
     if(!ReadCookBag(bag)) { StopAutoCook("Cannot read ingredients / không đọc được nguyên liệu"); return; }
@@ -501,8 +501,8 @@ void AutoCookTick(const Snapshot& s) {
         CookStatus("Cannot read cooking method / không đọc được cách nấu hiện tại"); return;
     }
     if(!ware) { CookStatus("Waiting for cookware on the current table / chờ dụng cụ nấu trên bàn hiện tại"); return; }
-    // Diagnose read-only prerequisites even with Iris visible. Only mutations pause.
-    if(menuVisible||!CollectForeground()) { CookStatus("Ready; hide Iris and focus game / sẵn sàng, ẩn Iris và quay lại game để tiếp tục"); return; }
+    // Diagnose read-only prerequisites even with Meguri visible. Only mutations pause.
+    if(menuVisible||!CollectForeground()) { CookStatus("Ready; hide Meguri and focus game / sẵn sàng, ẩn Meguri và quay lại game để tiếp tục"); return; }
     if(cookSwitchSent&&ware!=cookRun.ware) { CookStatus("Waiting for cookware switch / chờ chuyển cách nấu"); return; }
     std::vector<CookUse> uses;
     if(!PrepareCookRecipe(cookRun.recipe,bag,cookRun.ware,uses)) {

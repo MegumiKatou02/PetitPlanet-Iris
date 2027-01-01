@@ -214,7 +214,7 @@ void AutoDropTick(const Snapshot& s) {
         StopAutoDrop("World changed / cảnh hoặc nhân vật đã thay đổi"); return;
     }
     if(!dropPlayer) { dropObserved=0; dropPlayer=s.playerGuid; dropSerial=s.playerSerial; dropScene=scene; }
-    if(menuVisible) { WriteAutoDropStatus({"Paused: hide Iris menu / ẩn menu Iris để tiếp tục",0,dropObserved}); return; }
+    if(menuVisible) { WriteAutoDropStatus({"Paused: hide Meguri menu / ẩn menu Meguri để tiếp tục",0,dropObserved}); return; }
     if(!CollectForeground()) { WriteAutoDropStatus({"Paused: game not focused / game không được focus",0,dropObserved}); return; }
     if(!AssistControlsAllowed()) { WriteAutoDropStatus({"Paused: game controls disabled / điều khiển game tạm không khả dụng",0,dropObserved}); return; }
     if(dropRelocation.active) { AutoDropMove(s); return; }

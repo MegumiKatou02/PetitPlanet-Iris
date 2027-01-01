@@ -86,9 +86,9 @@ void Exercise(IDXGISwapChain* swap,HWND window,int version) {
 void TestGraphicsResize() {
     gm::threadStateIndex=TlsAlloc();
     require(gm::threadStateIndex!=TLS_OUT_OF_INDEXES,"graphics test TLS initialized");
-    WNDCLASSW wc{}; wc.hInstance=GetModuleHandleW(nullptr); wc.lpfnWndProc=DefWindowProcW; wc.lpszClassName=L"IrisResizeRegression";
+    WNDCLASSW wc{}; wc.hInstance=GetModuleHandleW(nullptr); wc.lpfnWndProc=DefWindowProcW; wc.lpszClassName=L"MeguriResizeRegression";
     require(RegisterClassW(&wc)!=0,"hidden graphics test class registered");
-    HWND window=CreateWindowW(wc.lpszClassName,L"Iris resize regression",WS_OVERLAPPEDWINDOW,0,0,960,640,nullptr,nullptr,wc.hInstance,nullptr);
+    HWND window=CreateWindowW(wc.lpszClassName,L"Meguri resize regression",WS_OVERLAPPEDWINDOW,0,0,960,640,nullptr,nullptr,wc.hInstance,nullptr);
     require(window!=nullptr,"hidden graphics test window created");
     {
         DXGI_SWAP_CHAIN_DESC desc{}; desc.BufferDesc.Width=960; desc.BufferDesc.Height=640;

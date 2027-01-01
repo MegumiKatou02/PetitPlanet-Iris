@@ -69,7 +69,7 @@ int wmain(int argc,wchar_t** argv) {
             if(multilingualPreview) {
                 ImGui::SetNextWindowPos(ImVec2(120,160)); ImGui::SetNextWindowSize(ImVec2(760,350));
                 ImGui::Begin("Multilingual dynamic text",nullptr,ImGuiWindowFlags_NoTitleBar|ImGuiWindowFlags_NoResize);
-                ImGui::TextUnformatted("Iris / 多语言动态文本"); ImGui::Separator(); ImGui::Spacing();
+                ImGui::TextUnformatted("Meguri / 多语言动态文本"); ImGui::Separator(); ImGui::Spacing();
                 for(const wchar_t* sample:{L"中文：玩家名称、菜谱与物品 / 繁體中文",
                     L"日本語：プレイヤー・料理・髙橋﨑",L"한국어: 플레이어 이름 / 요리 / 꽃봉오리",
                     L"Tiếng Việt: Nguyễn Đặng / Phở / Nấu ăn",
@@ -162,7 +162,7 @@ int wmain(int argc,wchar_t** argv) {
             io.AddMousePosEvent(at.x,at.y); render(); io.AddMouseButtonEvent(0,true); render(); io.AddMouseButtonEvent(0,false); render(); render();
         };
         auto window=ImGui::FindWindowByName(gm::ui::MenuWindowName);
-        if(!window) throw std::runtime_error("Iris menu window was not rendered");
+        if(!window) throw std::runtime_error("Meguri menu window was not rendered");
 #ifndef MENU_PREVIEW_DLL
         gm::ui::page=gm::ui::Page::General; snapshot.unstuckReady=false;
         for(int i=0;i<8;++i) render();

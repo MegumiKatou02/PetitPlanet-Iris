@@ -75,7 +75,7 @@ LRESULT CALLBACK WindowProc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if((msg==WM_KEYDOWN||msg==WM_KEYUP)&&DialogueOwnSpace(unsigned(wp),static_cast<uintptr_t>(GetMessageExtraInfo()))) {
         WNDPROC original{};
         { std::lock_guard<std::recursive_mutex> lock(graphicsMutex); original=renderer.oldProc; }
-        // A dialogue pulse must reach the game's normal input, never Iris's
+        // A dialogue pulse must reach the game's normal input, never Meguri's
         // flight action, a user-configured hotkey, or hotkey-capture UI.
         if(msg==WM_KEYDOWN&&(menuVisible||GetForegroundWindow()!=w)) return 0;
         return original?CallWindowProcW(original,w,msg,wp,lp):DefWindowProcW(w,msg,wp,lp);

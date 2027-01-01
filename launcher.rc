@@ -11,12 +11,12 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "PetitPlanet Iris"
-      VALUE "FileDescription", "Petit Planet Iris Launcher"
+      VALUE "CompanyName", "Meguri"
+      VALUE "FileDescription", "Petit Planet Meguri Launcher"
       VALUE "FileVersion", PETITPLANET_VERSION_STR
       VALUE "InternalName", "GMStart"
       VALUE "OriginalFilename", "GMStart.exe"
-      VALUE "ProductName", "Petit Planet Iris"
+      VALUE "ProductName", "Petit Planet Meguri"
       VALUE "ProductVersion", PETITPLANET_VERSION_STR
     END
   END

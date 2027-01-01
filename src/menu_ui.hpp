@@ -9,9 +9,9 @@ inline constexpr bool TtxmEdition = true;
 #else
 inline constexpr bool TtxmEdition = false;
 #endif
-inline constexpr char ReleasesUrl[] = "https://github.com/MegumiKatou02/PetitPlanet-Iris/releases";
-inline constexpr char BrandName[] = "Iris";
-inline constexpr char MenuWindowName[] = "Iris##GM";
+inline constexpr char ReleasesUrl[] = "https://github.com/MegumiKatou02/PetitPlanet-Meguri/releases";
+inline constexpr char BrandName[] = "Meguri";
+inline constexpr char MenuWindowName[] = "Meguri##GM";
 
 constexpr ImVec4 Rgb(unsigned hex) {
     return ImVec4(float((hex >> 16) & 255) / 255.f, float((hex >> 8) & 255) / 255.f,

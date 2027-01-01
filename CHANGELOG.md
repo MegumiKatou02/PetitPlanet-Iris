@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Rebranded as **Meguri** and moved to `MegumiKatou02/PetitPlanet-Meguri` (originally forked from an open-source project). Internal names stay the same for compatibility: `GMStart.exe`, `PetitPlanetGM.dll`, `%LOCALAPPDATA%\PetitPlanetGM`, `menu-settings.ini`.
+- Local outfit: removed manual outfit ID entry and name lookup.
+- Menu default height now fits the viewport height minus a margin.
+- Wine/yaagl (macOS): D3D11-only hooks, macOS font fallback, `mac/meguri-mac.command` helper (`MEGURI_*` override variables).
+- Expanded README (Luca fruit, outfit sets, UID display, Wine/macOS).
+
 ## v1.0.0
 
 - Vietnamese and English UI (removed Chinese UI and the free-software notice card).

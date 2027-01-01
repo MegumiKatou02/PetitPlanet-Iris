@@ -52,7 +52,7 @@ if($Sign) {
     if($LASTEXITCODE -ne 0){ throw 'signtool verify failed' }
 }
 
-$name="PetitPlanet-Iris-v$Version"
+$name="PetitPlanet-Meguri-v$Version"
 $dist=Join-Path $PSScriptRoot 'dist'
 $stage=Join-Path $dist $name
 if(Test-Path $stage){ Remove-Item $stage -Recurse -Force }
@@ -63,7 +63,7 @@ $macSource=Join-Path $PSScriptRoot 'packaging/mac'
 $macStage=Join-Path $stage 'mac'
 if(Test-Path $macSource) {
     New-Item -ItemType Directory -Path $macStage -Force | Out-Null
-    foreach($macFile in @('iris-mac.command','HUONG-DAN.txt')) {
+    foreach($macFile in @('meguri-mac.command','HUONG-DAN.txt')) {
         $source=Join-Path $macSource $macFile
         if(!(Test-Path $source)){ throw "Missing $source" }
         # Copy bytes so the script keeps LF line endings and stays executable under macOS.
@@ -73,7 +73,7 @@ if(Test-Path $macSource) {
 }
 
 $readme=@"
-PetitPlanet Iris v$Version
+PetitPlanet Meguri v$Version
 ==========================
 
 YEU CAU / REQUIREMENTS
@@ -104,20 +104,20 @@ FILE / LOGS
 KIEM TRA FILE / VERIFY
 - SHA-256 cua GMStart.exe va file zip nam trong SHA256SUMS.txt kem theo release.
 - Windows: Get-FileHash -Algorithm SHA256 GMStart.exe
-- Build provenance: gh attestation verify GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
+- Build provenance: gh attestation verify GMStart.exe --repo MegumiKatou02/PetitPlanet-Meguri
 
 MOI THU CHI SUA TREN MAY / CLIENT-ONLY
 Khong co yeu cau nao gui len server; Restore tra lai trang thai goc.
 Chi dung voi tai khoan / game cua ban; ban tu chiu trach nhiem.
 
 MACOS / YAAGL (Wine)
-- Thu muc mac\ chua iris-mac.command (double-click de inject vao game dang chay
+- Thu muc mac\ chua meguri-mac.command (double-click de inject vao game dang chay
   trong prefix cua yaagl) va HUONG-DAN.txt. Xem mac\HUONG-DAN.txt.
 - Che do nay ATTACH vao game dang chay: mo game bang yaagl truoc, roi chay script.
 - Da test trong Wine (D3D11) nhung chua test voi game that tren macOS/DXMT.
 
 SOURCE / MA NGUON
-https://github.com/MegumiKatou02/PetitPlanet-Iris
+https://github.com/MegumiKatou02/PetitPlanet-Meguri
 "@
 Set-Content -Path (Join-Path $stage 'README.txt') -Value $readme -Encoding UTF8
 
@@ -157,7 +157,7 @@ $vtLine=''
 if($vtLink){ $vtLine="- VirusTotal: $vtLink" } else { $vtLine='- VirusTotal: chua quet (co the tu upload zip len virustotal.com)' }
 
 $notes=@"
-## PetitPlanet Iris v$Version
+## PetitPlanet Meguri v$Version
 
 ### Download
 - Tai file ``$name.zip`` o muc Assets ben duoi.
@@ -180,10 +180,10 @@ Get-FileHash -Algorithm SHA256 .\GMStart.exe
 ``````
 
 ### Provenance
-- Source commit: ``$sourceCommit`` (https://github.com/MegumiKatou02/PetitPlanet-Iris)
+- Source commit: ``$sourceCommit`` (https://github.com/MegumiKatou02/PetitPlanet-Meguri)
 - Ban build nay duoc tao tu source cong khai; attestation build provenance chi co neu release duoc tao boi GitHub Actions workflow ``Release (manual)``. Neu release tao local thi chi co checksum de doi chieu:
 ``````powershell
-gh attestation verify GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
+gh attestation verify GMStart.exe --repo MegumiKatou02/PetitPlanet-Meguri
 ``````
 (chay lenh tren chi co ket qua khi release co attestation)
 
@@ -212,7 +212,7 @@ if($Publish) {
         & gh release upload $tag $zip $sumsFile @repoArgs --clobber
         if($LASTEXITCODE -eq 0){ & gh release edit $tag @repoArgs --notes-file $notesFile }
     } else {
-        & gh release create $tag $zip $sumsFile @repoArgs --title "PetitPlanet Iris $tag" --notes-file $notesFile
+        & gh release create $tag $zip $sumsFile @repoArgs --title "PetitPlanet Meguri $tag" --notes-file $notesFile
     }
     if($LASTEXITCODE -ne 0){ throw 'gh release failed' }
     Write-Host "Published release $tag"

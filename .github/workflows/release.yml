@@ -40,8 +40,8 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
-            dist/PetitPlanet-Iris-v${{ steps.ver.outputs.version }}/GMStart.exe
-            dist/PetitPlanet-Iris-v${{ steps.ver.outputs.version }}.zip
+            dist/PetitPlanet-Meguri-v${{ steps.ver.outputs.version }}/GMStart.exe
+            dist/PetitPlanet-Meguri-v${{ steps.ver.outputs.version }}.zip
 
       - name: Publish release
         shell: pwsh
@@ -50,9 +50,9 @@ jobs:
         run: |
           $v = '${{ steps.ver.outputs.version }}'
           $tag = '${{ steps.ver.outputs.tag }}'
-          $zip = "dist/PetitPlanet-Iris-v$v.zip"
-          $sums = "dist/PetitPlanet-Iris-v$v-SHA256SUMS.txt"
-          $notes = "dist/PetitPlanet-Iris-v$v-notes.md"
+          $zip = "dist/PetitPlanet-Meguri-v$v.zip"
+          $sums = "dist/PetitPlanet-Meguri-v$v-SHA256SUMS.txt"
+          $notes = "dist/PetitPlanet-Meguri-v$v-notes.md"
           $ErrorActionPreference = 'Continue'
           gh release view $tag *> $null
           $exists = ($LASTEXITCODE -eq 0)
@@ -60,6 +60,6 @@ jobs:
           if ($exists) {
             gh release upload $tag $zip $sums --clobber
           } else {
-            gh release create $tag $zip $sums --title "PetitPlanet Iris $tag" --notes-file $notes
+            gh release create $tag $zip $sums --title "PetitPlanet Meguri $tag" --notes-file $notes
           }
           if ($LASTEXITCODE -ne 0) { throw 'gh release failed' }

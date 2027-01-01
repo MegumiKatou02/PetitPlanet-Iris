@@ -1,36 +1,36 @@
-PETITPLANET IRIS — CHAY TREN MAC (qua yaagl)
+PETITPLANET MEGURI — CHAY TREN MAC (qua yaagl)
 ============================================
 
 BAN CAN GI
 - Mac dang chay yaagl (launcher "Yaagl PP OS") da cai game Petit Planet.
-- 2 file: GMStart.exe  va  iris-mac.command (de cung mot thu muc).
+- 2 file: GMStart.exe  va  meguri-mac.command (de cung mot thu muc).
 
 CACH DUNG
 1. Mo game Petit Planet bang yaagl nhu binh thuong, doi den khi vao duoc
    trong the gioi (nhan vat dung yen, khong con man hinh loading).
-2. Double-click file iris-mac.command.
+2. Double-click file meguri-mac.command.
    - Lan dau macOS co the chan: chuot phai vao file -> Open -> Open.
    - Hoac mo Terminal, go:
        cd /duong/dan/thu/muc
-       chmod +x iris-mac.command
-       ./iris-mac.command
+       chmod +x meguri-mac.command
+       ./meguri-mac.command
 3. Cua so Terminal hien vai dong thong bao. Neu thanh cong se co:
        Injected into running game (PID=...).
-4. Quay lai cua so game, bam phim INSERT de hien / an panel Iris.
+4. Quay lai cua so game, bam phim INSERT de hien / an panel Meguri.
 
 NEU BAO LOI
 - "Game Petit Planet chua chay": mo game bang yaagl truoc, roi chay lai script.
 - "Khong tim thay wine cua yaagl": yaagl cai o ten khac. Chay lai bang:
-      IRIS_YAAGL_DIR="/duong/dan/Yaagl XXX" ./iris-mac.command
+      MEGURI_YAAGL_DIR="/duong/dan/Yaagl XXX" ./meguri-mac.command
   (thu muc chua wine/, wineprefix/, Users/)
 - "Khong tim thay wineprefix": mo game bang yaagl mot lan de yaagl tao prefix.
 - "Khong thay PetitPlanet.exe": game cai o cho khac, chay lai bang:
-      IRIS_GAME_DIR="/duong/dan/Petit Planet" ./iris-mac.command
+      MEGURI_GAME_DIR="/duong/dan/Petit Planet" ./meguri-mac.command
   (thu muc chua PetitPlanet.exe, vd "/Users/tenban/Petit Planet")
 - GMStart tra ve ma loi khac 0: game vua cap nhat co the khong tuong thich,
-  can ban build Iris moi.
+  can ban build Meguri moi.
 - Neu can xem script se chay dung lenh gi (khong inject):
-      IRIS_DRY_RUN=1 ./iris-mac.command
+      MEGURI_DRY_RUN=1 ./meguri-mac.command
 
 LUU Y QUAN TRONG
 - Tool chi sua tren may cua ban (client-side), khong gui yeu cau nao len server
@@ -44,4 +44,4 @@ LUU Y QUAN TRONG
   PetitPlanetGM.dll dat canh GMStart.exe (tool se uu tien ban canh no).
 
 MA NGUON
-https://github.com/MegumiKatou02/PetitPlanet-Iris
+https://github.com/MegumiKatou02/PetitPlanet-Meguri

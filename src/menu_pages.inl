@@ -169,7 +169,7 @@ void DrawGeneral(const Snapshot& s,bool alive) {
         ImGui::PopTextWrapPos(); ImGui::PopStyleColor();
         ImGui::Spacing();
         if(Button("ttxm-releases","Xem các phiên bản khác trên GitHub","View other releases on GitHub",true,ImVec2(-1,0)))
-            ShellExecuteW(nullptr,L"open",L"https://github.com/MegumiKatou02/PetitPlanet-Iris/releases",nullptr,nullptr,SW_SHOWNORMAL);
+            ShellExecuteW(nullptr,L"open",L"https://github.com/MegumiKatou02/PetitPlanet-Meguri/releases",nullptr,nullptr,SW_SHOWNORMAL);
         ImGui::Spacing();
     }
     Card("unstuck","Thao tác nhanh","Quick actions");
@@ -470,8 +470,8 @@ void DrawCollectionPage() {
     if(eat&&assist.staminaKnown) ImGui::TextDisabled(T("Thể lực hiện tại  %u","Stamina  %u"),assist.stamina);
     if((tools&&mode==0&&!assist.toolAvailable)||(eat&&!assist.eatAvailable)) Note("Một số trợ lý tạm thời không khả dụng, hãy xem log.","A helper is unavailable. See the log for details.");
     EndCard();
-    if(enabled) Note(autoReelEnabled?"Tự động tạm dừng khi trợ lý câu cá đang bật.":"Ẩn menu Iris để bắt đầu.",
-        autoReelEnabled?"Automation is paused while fishing assist is on.":"Hide the Iris menu to start automation.");
+    if(enabled) Note(autoReelEnabled?"Tự động tạm dừng khi trợ lý câu cá đang bật.":"Ẩn menu Meguri để bắt đầu.",
+        autoReelEnabled?"Automation is paused while fishing assist is on.":"Hide the Meguri menu to start automation.");
 }
 void DrawMiscPage() {
     Card("misc-building-camera","Camera xây dựng","Building Camera");
@@ -491,14 +491,14 @@ void DrawMiscPage() {
         autoDialogueEnabled=automatic; Remember(preferences.autoDialogue,automatic);
     }
     Note("Khi giao diện hội thoại mở, nhấn Space mỗi 0.5 giây, kể cả khi có lựa chọn; tạm dừng khi mở menu hoặc rời game.",
-        "Presses Space every 0.5 seconds while dialogue is open, including choices. Pauses in the Iris menu or when the game loses focus.");
+        "Presses Space every 0.5 seconds while dialogue is open, including choices. Pauses in the Meguri menu or when the game loses focus.");
     if(Toggle("skip-dialogue","Bỏ qua hội thoại (đẩy nhanh)","Skip Dialogue (fast advance)",skip)) {
         skipDialogueEnabled=skip; Remember(preferences.skipDialogue,skip);
     }
     Note("Chế độ nhanh nhấn Space mỗi 0.25 giây; không sửa dữ liệu hội thoại của game.",
         "Fast mode presses Space every 0.25 seconds without changing dialogue data.");
-    Hint("Bật rồi ẩn menu Iris là được, hỗ trợ cả hội thoại đang mở. Đóng giao diện hội thoại thì ngừng nhấn.",
-        "Enable and hide Iris; already-open conversations are supported. Repeating stops when the dialogue page closes.");
+    Hint("Bật rồi ẩn menu Meguri là được, hỗ trợ cả hội thoại đang mở. Đóng giao diện hội thoại thì ngừng nhấn.",
+        "Enable and hide Meguri; already-open conversations are supported. Repeating stops when the dialogue page closes.");
     if((automatic||skip)&&dialogueState==0) Note("Đang chờ giao diện hội thoại khởi tạo.","Waiting for dialogue initialization.");
     if(dialogueState==2) Note("Giao diện trợ lý hội thoại không khả dụng, hãy xem log.","Dialogue bindings unavailable; see the log.");
     EndCard();
@@ -534,8 +534,8 @@ void DrawMiscPage() {
     ImGui::EndDisabled();
     ImGui::Text(T("Đã xong  %u / %u","Completed  %u / %u"),cv.completed,cv.target?cv.target:cs.target);
     if(!cv.status.empty()) ImGui::TextWrapped("%s",cv.status.c_str());
-    Note("Tự chọn nguyên liệu chưa khóa theo công thức. Ẩn menu Iris để chạy; tiếp tục sau khi xác nhận kết quả và cập nhật kho. Hoạt ảnh nấu và màn kết quả hiển thị bình thường.",
-        "Automatically selects unlocked ingredients. Hide Iris to run; continues after result and stock confirmation. Cooking animations and result screens display normally.");
+    Note("Tự chọn nguyên liệu chưa khóa theo công thức. Ẩn menu Meguri để chạy; tiếp tục sau khi xác nhận kết quả và cập nhật kho. Hoạt ảnh nấu và màn kết quả hiển thị bình thường.",
+        "Automatically selects unlocked ingredients. Hide Meguri to run; continues after result and stock confirmation. Cooking animations and result screens display normally.");
     Hint("Chờ nếu chưa nhận phản hồi, không gửi lại. Dừng khi đủ mục tiêu hoặc hết nguyên liệu.",
         "Waits for delayed replies without resending. Stops at target or when ingredients run out.");
     EndCard();
@@ -1007,7 +1007,7 @@ bool NavButton(const char* id,const char* label,bool selected,ImVec2 size) {
     ImGui::PopStyleColor(2); return clicked;
 }
 
-void DrawIrisBrand(ImDrawList& draw, ImVec2 origin) {
+void DrawBrand(ImDrawList& draw, ImVec2 origin) {
     const auto point = [origin](float x, float y) { return ImVec2(origin.x+x, origin.y+y); };
     draw.AddRectFilled(origin, point(36,36), IM_COL32(51,39,79,255), 10);
     draw.AddRect(origin, point(36,36), IM_COL32(92,73,133,255), 10);
@@ -1091,7 +1091,7 @@ void DrawPanel(const char* renderer) {
         auto s=state.Read(); bool alive=s.heartbeat&&GetTickCount64()-s.heartbeat<2000;
         auto header=ImGui::GetCursorScreenPos(); float y=ImGui::GetCursorPosY(),right=ImGui::GetWindowContentRegionMax().x;
         auto draw=ImGui::GetWindowDrawList();
-        DrawIrisBrand(*draw,header);
+        DrawBrand(*draw,header);
         ImGui::SetCursorPos(ImVec2(right-156,y+2));
         if(NavButton("lang-vi","VI",ui::language==ui::Language::Vietnamese,ImVec2(49,30))) {
             ui::language=ui::Language::Vietnamese; Remember(preferences.english,false);

@@ -1,6 +1,6 @@
 <div align="center">
 
-# Petit Planet Iris Cheat
+# Petit Planet Meguri
 
 [Build instructions](BUILD.md)
 
@@ -14,7 +14,7 @@
 
 ## Tiếng Việt
 
-**Iris** là bảng hỗ trợ trong game độc lập dành cho phiên bản PC của *Petit Planet* (Unity, IL2CPP, x64). Hỗ trợ tiếng Việt và tiếng Anh. Mọi thay đổi đều **chỉ trên máy** (client-only): không gửi request nào lên server, các tính năng có "khôi phục" đều trả lại trạng thái gốc.
+**Meguri** là bảng hỗ trợ trong game độc lập cho phiên bản PC của *Petit Planet* (Unity, IL2CPP, x64). Hỗ trợ tiếng Việt và tiếng Anh. Mọi thay đổi đều **chỉ trên máy** (client-only): không gửi request nào lên server, các tính năng có "khôi phục" đều trả lại trạng thái gốc. Dự án phát triển độc lập, nền tảng ban đầu là một fork mã nguồn mở.
 
 ### Tải và kiểm tra bản phát hành
 
@@ -23,7 +23,7 @@ Chỉ tải `GMStart.exe` từ mục **Releases** của repository này (bản z
 ```powershell
 Get-FileHash -Algorithm SHA256 .\GMStart.exe
 # Nếu release được build bởi GitHub Actions (có attestation):
-gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
+gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Meguri
 ```
 
 Tool inject DLL nên một số trình diệt virus có thể báo nhầm (false positive); source mở, build tự động trên GitHub Actions và có attestation để đối chiếu (release build local chỉ có checksum). Xem [SECURITY.md](SECURITY.md).
@@ -32,7 +32,7 @@ Tool inject DLL nên một số trình diệt virus có thể báo nhầm (false
 
 1. Chạy `GMStart.exe` bằng quyền Administrator (chuột phải → *Run as administrator*).
 2. Mở game Petit Planet trước hoặc để tool tự khởi động game: nếu `PetitPlanet.exe` đang chạy, tool inject vào tiến trình đó; nếu chưa, tool hỏi chọn `PetitPlanet.exe` (hoặc kéo thả file exe vào `GMStart.exe`).
-3. Nhấn <kbd>Insert</kbd> trong cửa sổ game để hiện hoặc ẩn Iris.
+3. Nhấn <kbd>Insert</kbd> trong cửa sổ game để hiện hoặc ẩn Meguri.
 
 Panel hiện `waiting for game` khi chưa bind được runtime (đang tải, chưa vào thế giới, hoặc game đã cập nhật làm `GameAssembly.dll` khác bản tool hỗ trợ — khi đó tool không gọi game và cảnh báo trong panel). Muốn inject lại thì đóng game rồi mở lại, không inject hai lần vào cùng một tiến trình.
 
@@ -77,7 +77,7 @@ Danh sách trang phục/tóc/mắt đọc từ dữ liệu trên máy, tìm theo
 ### Windows, Wine và macOS (yaagl)
 
 - **Windows 10/11 x64**: chạy trực tiếp như trên.
-- **Wine / macOS qua yaagl**: bản zip có thêm thư mục `mac\` gồm `iris-mac.command` và `HUONG-DAN.txt`. Mở game bằng yaagl trước (vào trong thế giới), rồi double-click `iris-mac.command` để inject vào tiến trình đang chạy (cách "attach", giữ nguyên môi trường DXMT của yaagl), sau đó nhấn <kbd>Insert</kbd>. Script tự dò thư mục yaagl, wine, wineprefix và thư mục game; có thể override bằng `IRIS_YAAGL_DIR`, `IRIS_WINEPREFIX`, `IRIS_GAME_DIR`. Xem chi tiết trong `mac\HUONG-DAN.txt`.
+- **Wine / macOS qua yaagl**: bản zip có thêm thư mục `mac\` gồm `meguri-mac.command` và `HUONG-DAN.txt`. Mở game bằng yaagl trước (vào trong thế giới), rồi double-click `meguri-mac.command` để inject vào tiến trình đang chạy (cách "attach", giữ nguyên môi trường DXMT của yaagl), sau đó nhấn <kbd>Insert</kbd>. Script tự dò thư mục yaagl, wine, wineprefix và thư mục game; có thể override bằng `MEGURI_YAAGL_DIR`, `MEGURI_WINEPREFIX` và `MEGURI_GAME_DIR`. Xem chi tiết trong `mac\HUONG-DAN.txt`.
 - Dưới Wine/macOS, overlay chỉ dùng đường D3D11 (bỏ probe D3D12 vì vkd3d/DXMT không giống Windows) và tự tìm font hệ thống macOS để hiển thị tiếng Việt/CJK.
 - Đã test trong Wine với D3D11 giả lập và test thực tế trên Windows; chưa kiểm chứng đầy đủ với game thật trên macOS/DXMT.
 
@@ -88,7 +88,7 @@ Danh sách trang phục/tóc/mắt đọc từ dữ liệu trên máy, tìm theo
 
 ## English
 
-**Iris** is an independent in-game panel for the PC version of *Petit Planet* (Unity, IL2CPP, x64). It supports Vietnamese and English. Every change is **local only** (client-only): no request is sent to the server, and features with a restore button put the original state back.
+**Meguri** is an independent in-game panel for the PC version of *Petit Planet* (Unity, IL2CPP, x64). It supports Vietnamese and English. Every change is **local only** (client-only): no request is sent to the server, and features with a restore button put the original state back. It is developed independently, originally forked from an open-source project.
 
 ### Download and verify
 
@@ -97,7 +97,7 @@ Download `GMStart.exe` only from this repository's **Releases** page (the zip co
 ```powershell
 Get-FileHash -Algorithm SHA256 .\GMStart.exe
 # If the release was built by GitHub Actions (has an attestation):
-gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Iris
+gh attestation verify .\GMStart.exe --repo MegumiKatou02/PetitPlanet-Meguri
 ```
 
 Because the tool injects a DLL, some antivirus engines may report false positives. The source is public and built on GitHub Actions with a provenance attestation (locally built releases only have checksums). See [SECURITY.md](SECURITY.md).
@@ -106,7 +106,7 @@ Because the tool injects a DLL, some antivirus engines may report false positive
 
 1. Run `GMStart.exe` as Administrator (right-click → *Run as administrator*).
 2. Open Petit Planet first, or let the tool start it: if `PetitPlanet.exe` is already running the tool injects into that process; otherwise it asks for `PetitPlanet.exe` (or drop the exe onto `GMStart.exe`).
-3. Press <kbd>Insert</kbd> in the game window to show or hide Iris.
+3. Press <kbd>Insert</kbd> in the game window to show or hide Meguri.
 
 The panel shows `waiting for game` until the runtime is bound (still loading, not in the world yet, or the game updated so `GameAssembly.dll` no longer matches this build — the tool then refuses to call the game and warns in the panel). To re-inject, close and reopen the game; never inject twice into the same process.
 
@@ -151,7 +151,7 @@ Change the bottom-right UID text (1–10 digits, leading zeros preserved) and re
 ### Windows, Wine and macOS (yaagl)
 
 - **Windows 10/11 x64**: run it as above.
-- **Wine / macOS with yaagl**: the zip also contains a `mac\` folder with `iris-mac.command` and `HUONG-DAN.txt`. Start the game through yaagl first (get into the world), then double-click `iris-mac.command` to inject into the running process (an "attach" run that keeps yaagl's DXMT environment intact) and press <kbd>Insert</kbd>. The script locates the yaagl directory, wine, wineprefix and game folder automatically; `IRIS_YAAGL_DIR`, `IRIS_WINEPREFIX` and `IRIS_GAME_DIR` override the detection. See `mac\HUONG-DAN.txt` for details.
+- **Wine / macOS with yaagl**: the zip also contains a `mac\` folder with `meguri-mac.command` and `HUONG-DAN.txt`. Start the game through yaagl first (get into the world), then double-click `meguri-mac.command` to inject into the running process (an "attach" run that keeps yaagl's DXMT environment intact) and press <kbd>Insert</kbd>. The script locates the yaagl directory, wine, wineprefix and game folder automatically; `MEGURI_YAAGL_DIR`, `MEGURI_WINEPREFIX` and `MEGURI_GAME_DIR` override the detection. See `mac\HUONG-DAN.txt` for details.
 - Under Wine/macOS the overlay uses D3D11 only (the D3D12 probe is skipped because vkd3d/DXMT differ from Windows) and falls back to macOS system fonts so Vietnamese/CJK text renders.
 - Tested in Wine with a D3D11 stand-in and on Windows; not yet fully verified with the real game on macOS/DXMT.
 
@@ -173,16 +173,16 @@ Change the bottom-right UID text (1–10 digits, leading zeros preserved) and re
   </thead>
   <tbody>
     <tr>
-      <td align="center"><strong>Chung</strong><br><img src="./image/general-vi.png" alt="Trang Chung của Iris bằng tiếng Việt" width="400"></td>
-      <td align="center"><strong>General</strong><br><img src="./image/general-en.png" alt="Iris General tab in English" width="400"></td>
+      <td align="center"><strong>Chung</strong><br><img src="./image/general-vi.png" alt="Trang Chung của Meguri bằng tiếng Việt" width="400"></td>
+      <td align="center"><strong>General</strong><br><img src="./image/general-en.png" alt="Meguri General tab in English" width="400"></td>
     </tr>
     <tr>
-      <td align="center"><strong>Tự động</strong><br><img src="./image/collection-vi.png" alt="Trang Tự động của Iris bằng tiếng Việt" width="400"></td>
-      <td align="center"><strong>Automation</strong><br><img src="./image/collection-en.png" alt="Iris Collection tab in English" width="400"></td>
+      <td align="center"><strong>Tự động</strong><br><img src="./image/collection-vi.png" alt="Trang Tự động của Meguri bằng tiếng Việt" width="400"></td>
+      <td align="center"><strong>Automation</strong><br><img src="./image/collection-en.png" alt="Meguri Collection tab in English" width="400"></td>
     </tr>
     <tr>
-      <td align="center"><strong>Ngoại hình</strong><br><img src="./image/appearance-vi.png" alt="Trang Ngoại hình của Iris bằng tiếng Việt" width="400"></td>
-      <td align="center"><strong>Appearance</strong><br><img src="./image/appearance-en.png" alt="Iris Appearance tab in English" width="400"></td>
+      <td align="center"><strong>Ngoại hình</strong><br><img src="./image/appearance-vi.png" alt="Trang Ngoại hình của Meguri bằng tiếng Việt" width="400"></td>
+      <td align="center"><strong>Appearance</strong><br><img src="./image/appearance-en.png" alt="Meguri Appearance tab in English" width="400"></td>
     </tr>
   </tbody>
 </table>

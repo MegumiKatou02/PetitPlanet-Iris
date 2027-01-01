@@ -1,6 +1,6 @@
 #!/bin/bash
-# PetitPlanet Iris - chay tren macOS qua yaagl (Wine + DXMT).
-# Double-click file nay trong Finder (hoac: chmod +x + ./iris-mac.command).
+# PetitPlanet Meguri - chay tren macOS qua yaagl (Wine + DXMT).
+# Double-click file nay trong Finder (hoac: chmod +x + ./meguri-mac.command).
 # Che do: ATTACH vao game Petit Planet dang chay san trong prefix cua yaagl.
 set -u
 
@@ -11,7 +11,7 @@ say() { printf '%s\n' "$*"; }
 die() { printf '\n[LOI] %s\n' "$*"; printf 'Nhan phim bat ky de dong...'; read -n 1 -s -r; printf '\n'; exit 1; }
 
 # --- yaagl directory -------------------------------------------------------
-YAAGL_DIR="${IRIS_YAAGL_DIR:-$HOME/Library/Application Support/Yaagl PP OS}"
+YAAGL_DIR="${MEGURI_YAAGL_DIR:-$HOME/Library/Application Support/Yaagl PP OS}"
 # yaagl uses wine64 when present, otherwise the wine loader (older/custom builds).
 WINE=""
 for loader in "$YAAGL_DIR/wine/bin/wine64" "$YAAGL_DIR/wine/bin/wine"; do
@@ -21,10 +21,10 @@ done
   $YAAGL_DIR/wine/bin/wine64
   $YAAGL_DIR/wine/bin/wine
 Neu yaagl cua ban cai o ten khac, chay lai bang:
-  IRIS_YAAGL_DIR=\"/duong/dan/Yaagl XXX\" ./iris-mac.command"
+  MEGURI_YAAGL_DIR=\"/duong/dan/Yaagl XXX\" ./meguri-mac.command"
 
 # --- wineprefix ------------------------------------------------------------
-WINEPREFIX="${IRIS_WINEPREFIX:-$YAAGL_DIR/wineprefix}"
+WINEPREFIX="${MEGURI_WINEPREFIX:-$YAAGL_DIR/wineprefix}"
 if [ ! -d "$WINEPREFIX" ]; then
     for candidate in "$YAAGL_DIR"/*/wineprefix "$YAAGL_DIR"/wineprefix*; do
         if [ -d "$candidate" ]; then WINEPREFIX="$candidate"; break; fi
@@ -34,7 +34,7 @@ fi
 Chay game bang yaagl mot lan de yaagl tao prefix, roi thu lai."
 
 # --- game directory --------------------------------------------------------
-GAME_DIR="${IRIS_GAME_DIR:-}"
+GAME_DIR="${MEGURI_GAME_DIR:-}"
 if [ -z "$GAME_DIR" ]; then
     # yaagl: <yaaglDir>/Users/<macuser>/Petit Planet/PetitPlanet.exe.
     # Some installs keep the game under the macOS user folder instead
@@ -50,7 +50,7 @@ fi
   $YAAGL_DIR/Users/*/Petit Planet
   ~/Petit Planet
 Cai game trong yaagl truoc, hoac chay lai voi:
-  IRIS_GAME_DIR=\"/duong/dan/Petit Planet\" ./iris-mac.command"
+  MEGURI_GAME_DIR=\"/duong/dan/Petit Planet\" ./meguri-mac.command"
 [ -f "$GAME_DIR/PetitPlanet.exe" ] || die "Khong thay PetitPlanet.exe trong: $GAME_DIR"
 
 # --- GMStart.exe -----------------------------------------------------------
@@ -60,11 +60,11 @@ EXE_DIR="$HERE"
 
 # --- game phai dang chay (che do attach) -----------------------------------
 if ! pgrep -if PetitPlanet >/dev/null 2>&1; then
-    if [ "${IRIS_FORCE:-0}" != "1" ]; then
+    if [ "${MEGURI_FORCE:-0}" != "1" ]; then
         die "Game Petit Planet chua chay.
 1. Mo game bang yaagl, vao den man hinh choi (trong the gioi).
 2. Chay lai file nay.
-(Nang cao: IRIS_FORCE=1 de GMStart tu khoi dong game - khong khuyen dung vi thieu env DXMT cua yaagl.)"
+(Nang cao: MEGURI_FORCE=1 de GMStart tu khoi dong game - khong khuyen dung vi thieu env DXMT cua yaagl.)"
     fi
 fi
 
@@ -88,7 +88,7 @@ say ""
 
 cd "$EXE_DIR" || die "Khong cd duoc vao $EXE_DIR"
 
-if [ "${IRIS_DRY_RUN:-0}" = "1" ]; then
+if [ "${MEGURI_DRY_RUN:-0}" = "1" ]; then
     say "[DRY-RUN] lenh se chay:"
     say "  WINEPREFIX=$WINEPREFIX WINEMSYNC=1 DXMT_ENABLE_NVEXT=1 \"$WINE\" \"$EXE_DIR/GMStart.exe\" \"$GAME_WIN\""
     exit 0
@@ -100,7 +100,7 @@ STATUS=$?
 
 say ""
 if [ $STATUS -eq 0 ]; then
-    say "Xong. Bam phim Insert trong cua so game de hien / an panel Iris."
+    say "Xong. Bam phim Insert trong cua so game de hien / an panel Meguri."
 else
     say "GMStart tra ve ma loi $STATUS. Xem thong bao phia tren."
     say "Neu game vua cap nhat: tool co the khong tuong thich ban game moi (can ban build moi)."

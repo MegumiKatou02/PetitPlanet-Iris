@@ -60,7 +60,7 @@ void TestDialogue() {
             "closing dialogue mid-pulse releases Space immediately");
     }
     require(DialogueOwnSpace(VK_SPACE,DialogueSpaceInputTag)&&!DialogueOwnSpace(VK_SPACE,0)&&
-        !DialogueOwnSpace(VK_RETURN,DialogueSpaceInputTag),"only tagged dialogue Space bypasses Iris flight/hotkey handling");
+        !DialogueOwnSpace(VK_RETURN,DialogueSpaceInputTag),"only tagged dialogue Space bypasses Meguri flight/hotkey handling");
     {
         DialogueSpacePulse pulse; unsigned downs{},ups{};
         auto down=[&]{++downs; return true;}; auto up=[&]{++ups; return true;};

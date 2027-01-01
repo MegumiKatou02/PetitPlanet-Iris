@@ -1,3 +1,3 @@
 # macOS / yaagl helper scripts must keep LF endings and stay executable.
-packaging/mac/iris-mac.command text eol=lf
+packaging/mac/meguri-mac.command text eol=lf
 packaging/mac/HUONG-DAN.txt text eol=lf
