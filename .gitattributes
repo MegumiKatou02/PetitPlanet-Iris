@@ -1,3 +1,6 @@
 # macOS / yaagl helper scripts must keep LF endings and stay executable.
 packaging/mac/meguri-mac.command text eol=lf
 packaging/mac/HUONG-DAN.txt text eol=lf
+
+vendor/** linguist-vendored=true
+**/vendor/** linguist-vendored=true
