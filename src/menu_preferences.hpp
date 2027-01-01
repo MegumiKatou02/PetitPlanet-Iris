@@ -13,7 +13,7 @@ struct MenuPreferences {
     bool english{}, unlockFps{};
     bool showFpsIndicator{true};
     bool showAutomationIndicator{true};
-    float menuWidth{700.f}, menuHeight{650.f};
+    float menuWidth{700.f}, menuHeight{0.f}; // 0 = fit the viewport height minus a margin
     float scale{1.f};
     Vec3 target{};
     EspSettings esp{};
@@ -62,7 +62,7 @@ struct MenuPreferences {
         field("show_fps_indicator", p.showFpsIndicator, false, true);
         field("show_automation_indicator", p.showAutomationIndicator, false, true);
         field("menu_width", p.menuWidth, 320.f, 16384.f);
-        field("menu_height", p.menuHeight, 300.f, 16384.f);
+        field("menu_height", p.menuHeight, 0.f, 16384.f); // 0 = auto-fit to viewport
         field("time_scale", p.scale, 0.f, 10.f);
         field("target_x", p.target.x, -1000000.f, 1000000.f);
         field("target_y", p.target.y, -1000000.f, 1000000.f);

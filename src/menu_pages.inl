@@ -1106,8 +1106,12 @@ void DrawPanel(const char* renderer) {
     if(!menuVisible) { SavePreferences(); return; }
     ImVec2 maxSize(std::max(320.f,viewport->Size.x-32),std::max(300.f,viewport->Size.y-24));
     ImVec2 minSize(std::min(580.f,maxSize.x),std::min(500.f,maxSize.y));
+    // Fresh profile (no saved menu_height yet, value 0): fit the window height
+    // with a small margin so the panel fills the screen instead of a fixed 650.
+    float defaultHeight=std::clamp(viewport->Size.y-80.f,minSize.y,maxSize.y);
+    float wantedHeight=preferences.menuHeight>0.f?preferences.menuHeight:defaultHeight;
     ImVec2 restoredSize(std::clamp(preferences.menuWidth,minSize.x,maxSize.x),
-        std::clamp(preferences.menuHeight,minSize.y,maxSize.y));
+        std::clamp(wantedHeight,minSize.y,maxSize.y));
     ImGui::SetNextWindowSizeConstraints(minSize,maxSize);
     ImGui::SetNextWindowSize(restoredSize,ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(ImVec2(viewport->Pos.x+std::max(8.f,std::min(24.f,viewport->Size.x-restoredSize.x-8.f)),
