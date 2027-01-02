@@ -4,7 +4,7 @@ PetitPlanet Meguri injects a DLL into the Petit Planet client process. Injection
 
 ## 1. SHA-256 checksums
 
-Every release includes `PetitPlanet-Meguri-v<version>-SHA256SUMS.txt` with the hashes of `GMStart.exe` and the release zip.
+Every release includes `PetitPlanet-Meguri-v<version>-SHA256SUMS.txt` with the hashes of `GMStart.exe`, `Meguri.exe` (published both as its own asset and inside the zip) and the release zip.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\GMStart.exe

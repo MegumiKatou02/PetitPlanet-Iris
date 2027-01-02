@@ -52,7 +52,7 @@ jobs:
         with:
           subject-path: |
             dist/PetitPlanet-Meguri-v${{ steps.ver.outputs.version }}/GMStart.exe
-            dist/PetitPlanet-Meguri-v${{ steps.ver.outputs.version }}/Meguri.exe
+            dist/Meguri.exe
             dist/PetitPlanet-Meguri-v${{ steps.ver.outputs.version }}.zip
 
       - name: Publish release
@@ -65,14 +65,16 @@ jobs:
           $zip = "dist/PetitPlanet-Meguri-v$v.zip"
           $sums = "dist/PetitPlanet-Meguri-v$v-SHA256SUMS.txt"
           $notes = "dist/PetitPlanet-Meguri-v$v-notes.md"
+          # Meguri.exe ships as its own asset too: it embeds everything it needs.
+          $app = "dist/Meguri.exe"
           $ErrorActionPreference = 'Continue'
           gh release view $tag *> $null
           $exists = ($LASTEXITCODE -eq 0)
           $ErrorActionPreference = 'Stop'
           if ($exists) {
-            gh release upload $tag $zip $sums --clobber
+            gh release upload $tag $zip $sums $app --clobber
           } else {
-            gh release create $tag $zip $sums --title "PetitPlanet Meguri $tag" --notes-file $notes
+            gh release create $tag $zip $sums $app --title "PetitPlanet Meguri $tag" --notes-file $notes
           }
           if ($LASTEXITCODE -ne 0) { throw 'gh release failed' }
 

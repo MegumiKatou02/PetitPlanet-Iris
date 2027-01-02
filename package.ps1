@@ -111,6 +111,15 @@ if(Test-Path $stage){ Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 Copy-Item $launcher $stage
 if($appExe){ Copy-Item $appExe (Join-Path $stage 'Meguri.exe') }
+# Meguri.exe is also published as its own release asset, next to the zip: it is fully
+# self-contained (GMStart.exe, icons and brand image are embedded with include_bytes!),
+# so a user can grab one file and run it without unpacking anything. The zip keeps its
+# copy for people who prefer to inspect the folder before running it.
+$appAsset=''
+if($appExe){
+    $appAsset=Join-Path $dist 'Meguri.exe'
+    Copy-Item $appExe $appAsset -Force
+}
 # macOS / yaagl helper (Wine attach). Shipped next to GMStart.exe.
 $macSource=Join-Path $PSScriptRoot 'packaging/mac'
 $macStage=Join-Path $stage 'mac'
@@ -136,7 +145,9 @@ YEU CAU / REQUIREMENTS
   GameAssembly.dll doi -> tool tu choi goi game va hien canh bao trong panel.
 
 CACH DUNG / USAGE
-0. Cach de nhat (khuyen dung): chay Meguri.exe (Windows) trong zip nay.
+0. Cach de nhat (khuyen dung): chay Meguri.exe. File nay co san trong zip nay VA
+   duoc phat hanh rieng o muc Assets cua release (ban giong het nhau), nen co the
+   chi tai dung Meguri.exe roi chay, khong can giai nen gi.
    Meguri la cua so dieu khien: tu tim PetitPlanet.exe dang chay (hoac chon file),
    bam "Inject vao game" -> hien hop thoai UAC (Yes) -> tool mo game neu chua chay
    va inject. Cung co nut mo thu muc log va doi ngon ngu VI / EN.
@@ -194,8 +205,8 @@ Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 $exeHash=(Get-FileHash -Algorithm SHA256 (Join-Path $stage 'GMStart.exe')).Hash.ToLower()
 $zipHash=(Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
 $appHash=''
-if($appExe){
-    $appHash=(Get-FileHash -Algorithm SHA256 (Join-Path $stage 'Meguri.exe')).Hash.ToLower()
+if($appAsset){
+    $appHash=(Get-FileHash -Algorithm SHA256 $appAsset).Hash.ToLower()
 }
 $sumsFile=Join-Path $dist "$name-SHA256SUMS.txt"
 $sums="$exeHash  GMStart.exe`n"
@@ -233,7 +244,7 @@ $notes=@"
 ## PetitPlanet Meguri v$Version
 
 ### Download
-- Tai file ``$name.zip`` o muc Assets ben duoi.
+- Tai file ``$name.zip`` o muc Assets ben duoi, hoac chi tai rieng ``Meguri.exe`` (cung o muc Assets, giong het ban trong zip, khong can giai nen).
 - Giai nen, chay ``Meguri.exe`` (app tong: tu tim game, bam "Inject vao game"). ``GMStart.exe`` van nam trong zip de chay truc tiep.
 - macOS (yaagl): tai ``Meguri-macOS-v$Version.zip`` (Meguri.app; bam Inject = chay dung ``meguri-mac.command`` dong goi kem app) va xem ``mac\HUONG-DAN.txt``.
 - Checksum: xem ``$name-SHA256SUMS.txt`` dinh kem.
@@ -282,11 +293,13 @@ if($Publish) {
     & gh release view $tag @repoArgs *> $null
     $exists=($LASTEXITCODE -eq 0)
     $ErrorActionPreference=$previousPreference
+    $assets=@($zip,$sumsFile)
+    if($appAsset){ $assets+=$appAsset }
     if($exists) {
-        & gh release upload $tag $zip $sumsFile @repoArgs --clobber
+        & gh release upload $tag @assets @repoArgs --clobber
         if($LASTEXITCODE -eq 0){ & gh release edit $tag @repoArgs --notes-file $notesFile }
     } else {
-        & gh release create $tag $zip $sumsFile @repoArgs --title "PetitPlanet Meguri $tag" --notes-file $notesFile
+        & gh release create $tag @assets @repoArgs --title "PetitPlanet Meguri $tag" --notes-file $notesFile
     }
     if($LASTEXITCODE -ne 0){ throw 'gh release failed' }
     Write-Host "Published release $tag"

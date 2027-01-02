@@ -18,7 +18,7 @@
 
 ### Tải và kiểm tra bản phát hành
 
-Chỉ tải từ mục **Releases** của repository này: giải nén `PetitPlanet-Meguri-vX.zip`, chạy **`Meguri.exe`** (app tổng có cửa sổ: tự tìm game, bấm một nút để inject; zip còn gồm `GMStart.exe` + `mac\` + `README.txt`). macOS dùng `Meguri-macOS-vX.zip` (`Meguri.app`). DLL đã được nhúng sẵn bên trong. Mỗi bản phát hành kèm `SHA256SUMS.txt`:
+Chỉ tải từ mục **Releases** của repository này: tải riêng **`Meguri.exe`** ở mục Assets rồi chạy (app tổng có cửa sổ: tự tìm game, bấm một nút để inject; file này nhúng sẵn mọi thứ nên không cần giải nén gì), hoặc giải nén `PetitPlanet-Meguri-vX.zip` nếu muốn xem đủ bộ (`Meguri.exe` + `GMStart.exe` + `mac\` + `README.txt`). macOS dùng `Meguri-macOS-vX.zip` (`Meguri.app`). DLL đã được nhúng sẵn bên trong. Mỗi bản phát hành kèm `SHA256SUMS.txt`:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\Meguri.exe

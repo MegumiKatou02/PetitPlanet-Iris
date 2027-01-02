@@ -6,7 +6,7 @@
 
 ### Download and verify
 
-Download only from this repository's **Releases** page: unzip `PetitPlanet-Meguri-vX.zip` and run **`Meguri.exe`** (a windowed launcher that finds the game and injects with one click; the zip also contains `GMStart.exe` + `mac\` + `README.txt`). On macOS use `Meguri-macOS-vX.zip` (`Meguri.app`). The DLL is embedded inside. Each release ships with `SHA256SUMS.txt`:
+Download only from this repository's **Releases** page: grab **`Meguri.exe`** from the Assets list and run it (a windowed launcher that finds the game and injects with one click; it embeds everything it needs, so there is nothing to unpack), or unzip `PetitPlanet-Meguri-vX.zip` if you want the full set (`Meguri.exe` + `GMStart.exe` + `mac\` + `README.txt`). On macOS use `Meguri-macOS-vX.zip` (`Meguri.app`). The DLL is embedded inside. Each release ships with `SHA256SUMS.txt`:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\Meguri.exe
