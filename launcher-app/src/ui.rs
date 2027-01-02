@@ -10,6 +10,9 @@
 //! its lines when opened, so the window stays quiet until something happens.
 //! The window height follows the content (see `fit_to_content`): collapsing
 //! the log shrinks the whole window, opening it grows it back.
+//!
+//! A successful inject closes the app after a short beat (`CLOSE_AFTER_INJECT`):
+//! once the injector is done the launcher has nothing left to do.
 
 use crate::components::{
     BarButton, Button, Glyph, Icon, Label, StatusDot, TitleBar, Tone, enter, hairline, key_value,
@@ -28,6 +31,7 @@ use gpui::{
 };
 use std::path::PathBuf;
 use std::sync::mpsc;
+use std::time::Duration;
 
 /// Brand mark embedded in the binary and written to a temp file once so GPUI's
 /// image loader can show it without shipping it next to the exe.
@@ -39,6 +43,9 @@ const SCREEN_GAP: f32 = 14.;
 const LOG_OPEN_HEIGHT: f32 = 190.;
 /// Where the title bar's download button sends the user.
 const DOWNLOAD_URL: &str = "https://github.com/MegumiKatou02/PetitPlanet-Meguri/tags";
+/// A successful inject closes the launcher: the job is done, the window is no
+/// longer useful. The pause lets the outcome line land first.
+const CLOSE_AFTER_INJECT: Duration = Duration::from_millis(1500);
 
 pub struct Launcher {
     lang: Lang,
@@ -191,7 +198,7 @@ impl Launcher {
                         }
                         Progress::Done(outcome) => {
                             let _ = this.update(cx, |launcher, cx| {
-                                launcher.finish(outcome);
+                                launcher.finish(outcome, cx);
                                 cx.notify();
                             });
                             return;
@@ -208,7 +215,7 @@ impl Launcher {
         cx.notify();
     }
 
-    fn finish(&mut self, outcome: Outcome) {
+    fn finish(&mut self, outcome: Outcome, cx: &mut Context<Self>) {
         for line in &outcome.log {
             self.push_line(line.clone());
         }
@@ -216,6 +223,16 @@ impl Launcher {
         self.status = Some((outcome.ok, outcome.message));
         self.busy = false;
         self.refresh();
+        // The injector succeeded, so the launcher has nothing left to do. Quit
+        // after a beat so the outcome line is readable first; a failed inject
+        // keeps the window open for the log.
+        if outcome.ok {
+            cx.spawn(async move |_this, cx| {
+                cx.background_executor().timer(CLOSE_AFTER_INJECT).await;
+                cx.update(|cx| cx.quit());
+            })
+            .detach();
+        }
     }
 
     fn open_log_folder(&mut self) {
