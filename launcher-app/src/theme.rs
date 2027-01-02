@@ -162,13 +162,15 @@ pub mod space {
 
 /// Window geometry. The launcher is resizable between these bounds; the
 /// default is wide enough for the three action buttons in either language.
+/// The height is not fixed: `ui::Launcher::fit_to_content` grows and shrinks
+/// the window vertically as the log opens and closes, clamped to these bounds.
 pub mod window {
     use gpui::{Pixels, px};
 
     pub const WIDTH: Pixels = px(600.);
     pub const HEIGHT: Pixels = px(700.);
     pub const MIN_WIDTH: Pixels = px(600.);
-    pub const MIN_HEIGHT: Pixels = px(620.);
+    pub const MIN_HEIGHT: Pixels = px(220.);
 }
 
 /// Custom title bar metrics. Windows' caption buttons follow the Fluent

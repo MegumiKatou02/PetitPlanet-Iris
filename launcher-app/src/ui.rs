@@ -8,6 +8,8 @@
 //!
 //! The log is collapsed to a single summary row by default and only renders
 //! its lines when opened, so the window stays quiet until something happens.
+//! The window height follows the content (see `fit_to_content`): collapsing
+//! the log shrinks the whole window, opening it grows it back.
 
 use crate::components::{
     BarButton, Button, Glyph, Icon, Label, StatusDot, TitleBar, Tone, enter, hairline, key_value,
@@ -19,10 +21,10 @@ use crate::theme::{accent, motion, surface, text, type_scale};
 use crate::util::{self, Config};
 use crate::{Tab, TabPrev};
 use gpui::{
-    Animation, AnimationExt as _, ClickEvent, Context, ElementId, FocusHandle, InteractiveElement,
-    IntoElement, MouseButton, ObjectFit, ParentElement, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, Transformation, Window, div, ease_in_out, img,
-    percentage, prelude::FluentBuilder, px, relative,
+    Animation, AnimationExt as _, Bounds, ClickEvent, Context, ElementId, FocusHandle,
+    InteractiveElement, IntoElement, MouseButton, ObjectFit, ParentElement, Pixels, Render, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, StyledImage, Transformation,
+    Window, div, ease_in_out, img, percentage, prelude::FluentBuilder, px, relative, size,
 };
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -449,7 +451,7 @@ impl Launcher {
                 move |this, delta| {
                     // Collapsed 0deg, open 180deg; the animation eases whatever
                     // state the toggle just left behind.
-                    let turn = if open { 0.5 + 0.5 * delta } else { 0.5 - 0.5 * delta };
+                    let turn = if open { 0.5 * delta } else { 0.5 - 0.5 * delta };
                     this.transformed(Transformation::rotate(percentage(turn)))
                 },
             );
@@ -484,63 +486,100 @@ impl Launcher {
             .child(summary)
             .child(chevron);
 
-        let mut well = div()
+        let body = if count == 0 {
+            Label::caption(self.lang.t("Log hiển thị ở đây.", "Log appears here."))
+                .color(text::FAINT)
+                .into_any_element()
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .children(self.lines.iter().map(|line| {
+                    div()
+                        .w(relative(1.))
+                        .text_size(type_scale::CAPTION.size)
+                        .font_weight(type_scale::CAPTION.weight)
+                        .line_height(type_scale::CAPTION.line_height())
+                        .text_color(text::PRIMARY)
+                        .child(Label::caption(line.clone()).mono().color(text::PRIMARY))
+                        .into_any_element()
+                }))
+                .into_any_element()
+        };
+
+        // Collapsed: one row tall. Open: a fixed well height, so the window
+        // grows by exactly that much and keeps status and actions in place.
+        // Only the body scrolls; the header stays put.
+        div()
             .id("log")
             .flex()
             .flex_col()
-            .flex_1()
-            .min_h(px(0.))
+            .w_full()
             .rounded(px(10.))
             .bg(surface::SUNKEN)
             .border_1()
             .border_color(accent::HAIRLINE)
             .overflow_hidden()
-            .child(header);
-
-        if open {
-            let body = if count == 0 {
-                Label::caption(self.lang.t("Log hiển thị ở đây.", "Log appears here."))
-                    .color(text::FAINT)
-                    .into_any_element()
-            } else {
+            .child(header)
+            .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
-                    .children(self.lines.iter().map(|line| {
-                        div()
-                            .w(relative(1.))
-                            .text_size(type_scale::CAPTION.size)
-                            .font_weight(type_scale::CAPTION.weight)
-                            .line_height(type_scale::CAPTION.line_height())
-                            .text_color(text::PRIMARY)
-                            .child(Label::caption(line.clone()).mono().color(text::PRIMARY))
-                            .into_any_element()
-                    }))
-                    .into_any_element()
-            };
-            well = well.child(
-                enter(
-                    div()
-                        .id("log-body")
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h(px(0.))
-                        .p(px(12.))
-                        .overflow_y_scroll()
-                        .track_scroll(&self.log_scroll)
-                        .child(body),
-                )
-                .into_any_element(),
-            );
-        }
+                    .w_full()
+                    .when(!open, |well| well.flex_none().h(px(0.)))
+                    .when(open, |well| well.h(px(LOG_OPEN_HEIGHT)))
+                    .overflow_hidden()
+                    .when(open, |well| {
+                        well.child(
+                            enter(
+                                div()
+                                    .id("log-body")
+                                    .flex()
+                                    .flex_col()
+                                    .w_full()
+                                    .h_full()
+                                    .p(px(12.))
+                                    .overflow_y_scroll()
+                                    .track_scroll(&self.log_scroll)
+                                    .child(body),
+                            )
+                            .into_any_element(),
+                        )
+                    }),
+            )
+    }
 
-        // Collapsed: one row tall. Open: a third of the window, so actions and
-        // status keep their place.
-        well.when(!open, |well| well.flex_none().min_h(px(0.))).when(open, |well| {
-            well.flex_none().h(px(LOG_OPEN_HEIGHT))
-        })
+    /// Make the window height follow the content.
+    ///
+    /// Attached to the root as `on_children_prepainted`: the root has a single
+    /// child (the current screen, wrapped in a fitted container), so its
+    /// bounds give the height the content actually wants. Collapsing the log
+    /// shrinks the window to that height, opening it grows it back. The width
+    /// is the user's; the window is skipped while maximized / fullscreen, and
+    /// never shrinks below the screen's natural height (the log in `body`).
+    ///
+    /// The listener has no view context, so it talks to the platform window
+    /// directly. Resizing inside prepaint is fine: the new size arrives as a
+    /// normal resize event and the next frame lays out at it.
+    fn fit_to_content(window: &mut Window, children: Vec<Bounds<Pixels>>) {
+        if window.is_maximized() || window.is_fullscreen() {
+            return;
+        }
+        let Some(top) = children.iter().map(|b| b.origin.y).min() else {
+            return;
+        };
+        let bottom = children
+            .iter()
+            .map(|b| b.origin.y + b.size.height)
+            .max()
+            .unwrap_or(top);
+        let current = window.viewport_size();
+        let wanted = (bottom - top).max(crate::theme::window::MIN_HEIGHT);
+        if (wanted - current.height).abs() < px(0.5) {
+            return;
+        }
+        window.resize(size(current.width, wanted));
     }
 
     // -----------------------------------------------------------------------
@@ -565,10 +604,9 @@ impl Launcher {
         div()
             .flex()
             .flex_col()
-            .size_full()
-            .bg(surface::BASE)
-            .justify_center()
+            .w_full()
             .items_center()
+            .py(px(48.))
             .px(px(SCREEN_PAD))
             .child(
                 div()
@@ -638,44 +676,28 @@ impl Launcher {
                 this.open_log_folder();
             }));
 
+        // Content column, padded; its height is what the window fits to.
         div()
             .flex()
             .flex_col()
-            .size_full()
-            .bg(surface::BASE)
-            .child(self.titlebar(cx))
+            .w_full()
+            .p(px(SCREEN_PAD))
+            .gap(px(SCREEN_GAP))
+            .child(self.status_block())
             .child(
                 div()
                     .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h(px(0.))
-                    .p(px(SCREEN_PAD))
-                    .gap(px(SCREEN_GAP))
-                    .child(self.status_block())
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(px(8.))
-                            .flex_none()
-                            .child(inject)
-                            .when(self.snapshot.can_pick, |row| row.child(pick))
-                            .child(div().flex_1())
-                            .child(log_button),
-                    )
-                    .when_some(self.status_line(), |root, line| root.child(line))
-                    .child(self.log_view(cx)),
+                    .flex_row()
+                    .items_center()
+                    .gap(px(8.))
+                    .flex_none()
+                    .child(inject)
+                    .when(self.snapshot.can_pick, |row| row.child(pick))
+                    .child(div().flex_1())
+                    .child(log_button),
             )
-            .on_mouse_down(
-                gpui::MouseButton::Left,
-                cx.listener(|this, _: &gpui::MouseDownEvent, _: &mut Window, cx| {
-                    // Any click refreshes the detected game state.
-                    this.refresh();
-                    cx.notify();
-                }),
-            )
+            .when_some(self.status_line(), |root, line| root.child(line))
+            .child(self.log_view(cx))
     }
 }
 
@@ -683,6 +705,12 @@ impl Render for Launcher {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         with_root_font(
             div()
+                // Single fitted child: `on_children_prepainted` reports its
+                // bounds, which `fit_to_content` turns into the window height.
+                // Must be set on the `Div` before `.id()` turns it stateful.
+                .on_children_prepainted(|bounds, window, _cx| {
+                    Self::fit_to_content(window, bounds);
+                })
                 .id("root")
                 .track_focus(&self.focus)
                 .on_action(cx.listener(|this, _: &Tab, window, cx| {
@@ -696,8 +724,20 @@ impl Render for Launcher {
                 .relative()
                 .size_full()
                 .bg(surface::BASE)
-                .when(self.choosing_language, |root| root.child(self.chooser(cx)))
-                .when(!self.choosing_language, |root| root.child(self.panel(cx))),
+                .child(self.titlebar(cx))
+                .on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(|this, _: &gpui::MouseDownEvent, _: &mut Window, cx| {
+                        // Any click refreshes the detected game state.
+                        this.refresh();
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div().flex().flex_col().w_full().when(self.choosing_language, |col| {
+                        col.child(self.chooser(cx))
+                    }).when(!self.choosing_language, |col| col.child(self.panel(cx))),
+                ),
         )
     }
 }
