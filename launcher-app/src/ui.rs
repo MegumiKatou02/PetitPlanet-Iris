@@ -1,29 +1,40 @@
 //! GPUI window for the Meguri launcher. All platform work happens in
-//! `crate::platform`; this file only renders `Snapshot`s and forwards clicks.
+//! `crate::platform`; this file renders `Snapshot`s and forwards clicks.
+//!
+//! Layout, top to bottom:
+//!   titlebar  app-drawn bar: mark + name + version line, rescan + VI/EN tail,
+//!             Windows caption buttons
+//!   content   status panel, actions, outcome line, collapsible log
+//!
+//! The log is collapsed to a single summary row by default and only renders
+//! its lines when opened, so the window stays quiet until something happens.
 
-use crate::core::{Lang, Outcome, Progress, Snapshot, State, ui_fonts, APP_VERSION};
+use crate::components::{
+    BarButton, Button, Glyph, Icon, Label, StatusDot, TitleBar, Tone, enter, hairline, key_value,
+    panel, with_root_font,
+};
+use crate::core::{APP_VERSION, Lang, Outcome, Progress, Snapshot, State};
 use crate::platform;
+use crate::theme::{accent, motion, surface, text, type_scale};
 use crate::util::{self, Config};
+use crate::{Tab, TabPrev};
 use gpui::{
-    Context, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    Render, StatefulInteractiveElement, Styled, StyledImage, Window, div, img,
-    prelude::FluentBuilder, px, rgb,
+    Animation, AnimationExt as _, ClickEvent, Context, ElementId, FocusHandle, InteractiveElement,
+    IntoElement, MouseButton, ObjectFit, ParentElement, Render, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, Transformation, Window, div, ease_in_out, img,
+    percentage, prelude::FluentBuilder, px, relative,
 };
 use std::path::PathBuf;
 use std::sync::mpsc;
 
-const BG: u32 = 0x14151b;
-const PANEL: u32 = 0x1d1f27;
-const PANEL_ALT: u32 = 0x2a2d3a;
-const LOG_BG: u32 = 0x0f1014;
-const TEXT: u32 = 0xe8e9ef;
-const MUTED: u32 = 0x9aa0b0;
-const ACCENT: u32 = 0xc9a7ff;
-const OK: u32 = 0x7ddc93;
-const WARN: u32 = 0xf0c674;
-const ERROR: u32 = 0xf07a7a;
-const BORDER: u32 = 0x33364a;
+/// Brand mark embedded in the binary and written to a temp file once so GPUI's
+/// image loader can show it without shipping it next to the exe.
 const BRAND_ICON: &[u8] = include_bytes!("../../assets/meguri-icon1.png");
+
+const SCREEN_PAD: f32 = 20.;
+const SCREEN_GAP: f32 = 14.;
+/// Height of the detail well when the log is open.
+const LOG_OPEN_HEIGHT: f32 = 190.;
 
 pub struct Launcher {
     lang: Lang,
@@ -32,14 +43,21 @@ pub struct Launcher {
     lines: Vec<String>,
     busy: bool,
     status: Option<(bool, String)>,
+    retrying: bool,
     choosing_language: bool,
+    /// Detail log is collapsed by default; the summary row is always visible.
+    log_open: bool,
+    log_scroll: ScrollHandle,
+    /// Focus owner that receives the Tab / Shift-Tab actions and delegates to
+    /// the window's tab-stop ring.
+    focus: FocusHandle,
     // Keep the mapping from the embedded icon to a temp file alive; the PNG
     // itself is written once on startup.
     icon_path: Option<PathBuf>,
 }
 
 impl Launcher {
-    pub fn new(config: Config) -> Self {
+    pub fn new(config: Config, cx: &mut Context<Self>) -> Self {
         // First launch asks which language to use; afterwards the config wins.
         let choosing_language = !config.language_chosen;
         let lang = if config.language_chosen { Lang::from_str(&config.lang) } else { Lang::En };
@@ -51,7 +69,11 @@ impl Launcher {
             lines: Vec::new(),
             busy: false,
             status: None,
+            retrying: false,
             choosing_language,
+            log_open: false,
+            log_scroll: ScrollHandle::new(),
+            focus: cx.focus_handle(),
             icon_path: None,
         };
         launcher.icon_path = write_icon_temp();
@@ -86,6 +108,10 @@ impl Launcher {
             self.lines.remove(0);
         }
         self.lines.push(line);
+        // Keep the newest line in view whenever the detail log is open.
+        if self.log_open {
+            self.log_scroll.scroll_to_bottom();
+        }
     }
 
     fn choose_lang(&mut self, lang: Lang, cx: &mut Context<Self>) {
@@ -197,376 +223,451 @@ impl Launcher {
         ));
     }
 
-    fn button(
-        &self,
-        id: &'static str,
-        label: String,
-        primary: bool,
-        enabled: bool,
-        cx: &mut Context<Self>,
-        on_click: impl Fn(&mut Self, &mut Context<Self>) + 'static + Clone,
-    ) -> impl IntoElement {
-        let (bg, fg) = if !enabled {
-            (PANEL_ALT, MUTED)
-        } else if primary {
-            (ACCENT, BG)
-        } else {
-            (PANEL_ALT, TEXT)
-        };
-        let click_cb = on_click.clone();
-        let handler = cx.listener(
-            move |this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx| click_cb(this, cx),
-        );
-        div()
-            .id(id)
-            .px(px(14.))
-            .py(px(8.))
-            .rounded(px(8.))
-            .bg(rgb(bg))
-            .text_color(rgb(fg))
-            .text_sm()
-            .font_weight(FontWeight::SEMIBOLD)
-            .when(enabled, |element| element.cursor_pointer().on_click(handler))
-            .when(!enabled, |element| element.opacity(0.55))
-            .child(label)
+    /// Manual rescan from the header button. The state is re-read immediately;
+    /// the icon spins for a beat so the click has visible feedback.
+    fn rescan(&mut self, cx: &mut Context<Self>) {
+        if self.retrying {
+            return;
+        }
+        self.retrying = true;
+        self.refresh();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(600))
+                .await;
+            let _ = this.update(cx, |launcher, cx| {
+                launcher.retrying = false;
+                launcher.refresh();
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    // -----------------------------------------------------------------------
+    // Pieces
+    // -----------------------------------------------------------------------
+
+    /// Logo + product name, used by the first-run chooser.
+    fn brand(&self) -> impl IntoElement {
         let icon = self.icon_path.clone().map(|path| {
             img(path)
-                .w(px(54.))
-                .h(px(36.))
+                .w(px(56.))
+                .h(px(56.))
+                .flex_none()
                 .object_fit(ObjectFit::Contain)
         });
-        let toggle_label = match self.lang {
-            Lang::Vi => "EN",
-            Lang::En => "VI",
-        };
-        let toggle_handler = cx.listener(|this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx| {
-            this.choosing_language = true;
-            cx.notify();
-        });
-        let toggle = div()
-            .id("lang")
-            .px(px(10.))
-            .py(px(5.))
-            .rounded(px(6.))
-            .bg(rgb(PANEL_ALT))
-            .text_xs()
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(ACCENT))
-            .cursor_pointer()
-            .on_click(toggle_handler)
-            .child(toggle_label);
         div()
             .flex()
-            .flex_row()
+            .flex_col()
             .items_center()
-            .gap(px(12.))
-            .when(icon.is_some(), |row| row.child(icon.unwrap()))
+            .gap(px(10.))
+            .when_some(icon, |col, icon| col.child(icon))
             .child(
                 div()
                     .flex()
                     .flex_col()
+                    .items_center()
+                    .gap(px(2.))
+                    .child(Label::display("Meguri"))
                     .child(
-                        div()
-                            .text_2xl()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(TEXT))
-                            .child("Meguri"),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(MUTED))
-                            .child(format!(
-                                "Petit Planet · v{APP_VERSION} · {}",
-                                self.snapshot.platform
-                            )),
+                        Label::caption(format!("Petit Planet · v{APP_VERSION}"))
+                            .color(text::MUTED),
                     ),
             )
-            .child(div().flex_1())
-            .child(toggle)
+    }
+
+    /// App-drawn title bar. The product identity replaces the OS caption, and
+    /// the rescan / language controls ride along before the window buttons.
+    fn titlebar(&self, cx: &mut Context<Self>) -> TitleBar {
+        let toggle_text = match self.lang {
+            Lang::Vi => "EN",
+            Lang::En => "VI",
+        };
+        let toggle = BarButton::new(
+            "lang",
+            self.lang.t("Đổi ngôn ngữ", "Switch language"),
+            Icon::Languages,
+        )
+        .text(toggle_text)
+        .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _: &mut Window, cx| {
+            this.choosing_language = true;
+            cx.notify();
+        }));
+
+        let rescan = BarButton::new(
+            "refresh",
+            self.lang.t("Quét lại trạng thái", "Rescan state"),
+            Icon::Refresh,
+        )
+        .spinning(self.retrying)
+        .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _: &mut Window, cx| {
+            this.rescan(cx);
+        }));
+
+        TitleBar::new(
+            self.icon_path.clone(),
+            "Meguri",
+            format!("Petit Planet · v{APP_VERSION} · {}", self.snapshot.platform),
+        )
+        .tail(div().flex().flex_row().items_center().gap(px(2.)).child(rescan).child(toggle))
     }
 
     fn status_block(&self) -> impl IntoElement {
-        let (dot, text_color) = match self.snapshot.game_state {
-            State::GameRunning => (OK, TEXT),
-            State::Ready => (WARN, TEXT),
-            State::Missing => (ERROR, TEXT),
+        let (tone, pulsing) = match self.snapshot.game_state {
+            State::GameRunning => (Tone::Ok, true),
+            State::Ready => (Tone::Warn, false),
+            State::Missing => (Tone::Error, false),
         };
-        let mut block = div()
+
+        let mut body = div()
             .flex()
             .flex_col()
-            .gap(px(3.))
-            .p(px(12.))
-            .rounded(px(10.))
-            .bg(rgb(PANEL))
-            .border_1()
-            .border_color(rgb(BORDER))
+            .gap(px(10.))
+            .flex_none()
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .items_start()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .mt(px(4.))
-                            .w(px(8.))
-                            .h(px(8.))
-                            .flex_none()
-                            .rounded(px(4.))
-                            .bg(rgb(dot)),
-                    )
+                    .gap(px(10.))
+                    // Keep the dot on the first text line's optical center.
+                    .child(div().pt(px(5.)).child(StatusDot::new(tone).pulsing(pulsing)))
                     .child(
                         div()
                             .flex_1()
                             .min_w(px(0.))
-                            .text_sm()
-                            .text_color(rgb(text_color))
-                            .line_clamp(3)
-                            .child(self.snapshot.game_detail.clone()),
+                            .child(Label::body(self.snapshot.game_detail.clone())),
                     ),
             );
+
+        let mut rows: Vec<gpui::AnyElement> = Vec::new();
         if let Some(game) = &self.snapshot.game_path {
-            block = block.child(
-                self.kv(
-                    &self.lang.t("Đường dẫn", "Path"),
-                    &game.display().to_string(),
-                ),
+            rows.push(
+                key_value(
+                    self.lang.t("Đường dẫn", "Path"),
+                    game.display().to_string(),
+                    true,
+                )
+                .into_any_element(),
             );
         }
         for (label, value) in &self.snapshot.extra_lines {
-            block = block.child(self.kv(label, value));
+            rows.push(key_value(label.clone(), value.clone(), true).into_any_element());
         }
         if let Some(warning) = &self.snapshot.warning {
-            block = block.child(
+            rows.push(
                 div()
-                    .text_xs()
-                    .text_color(rgb(WARN))
-                    .child(warning.clone()),
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap(px(8.))
+                    .child(Glyph::new(Icon::Warning).size(14.).color(Tone::Warn.color()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .child(Label::caption(warning.clone()).color(Tone::Warn.color())),
+                    )
+                    .into_any_element(),
             );
         }
-        block
+        if !rows.is_empty() {
+            body = body.child(hairline()).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .children(rows),
+            );
+        }
+
+        panel().p(px(14.)).child(body)
     }
 
-    fn kv(&self, label: &str, value: &str) -> impl IntoElement {
-        div()
+    /// Outcome of the last inject attempt, if any.
+    fn status_line(&self) -> Option<impl IntoElement> {
+        let (ok, message) = self.status.as_ref()?;
+        let tone = if *ok { Tone::Ok } else { Tone::Error };
+        Some(enter(
+            div()
+                .flex()
+                .flex_row()
+                .items_start()
+                .gap(px(8.))
+                .px(px(2.))
+                .child(Glyph::new(tone.icon()).size(14.).color(tone.color()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .child(Label::caption(message.clone()).color(tone.color())),
+                ),
+        ))
+    }
+
+    /// Summary row that is always visible, plus the detail well when open.
+    ///
+    /// Collapsed, it reads as one line: label, last activity, line count and a
+    /// chevron. Open, the same row stays as the header and the monospace well
+    /// appears below it. Keeping the header in both states means toggling never
+    /// moves the pointer out from under the click.
+    fn log_view(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let count = self.lines.len();
+        let open = self.log_open;
+        let toggle = cx.listener(|this: &mut Self, _: &ClickEvent, _: &mut Window, cx| {
+            this.log_open = !this.log_open;
+            if this.log_open {
+                this.log_scroll.scroll_to_bottom();
+            }
+            cx.notify();
+        });
+
+        let latest = self.lines.last().cloned().unwrap_or_else(|| {
+            self.lang
+                .t("Chưa có hoạt động nào.", "No activity yet.")
+                .to_string()
+        });
+        let summary = div()
+            .flex()
+            .flex_1()
+            .min_w(px(0.))
+            .truncate()
+            .child(if count > 0 {
+                Label::caption(latest).mono().color(text::MUTED).into_any_element()
+            } else {
+                Label::caption(latest).color(text::FAINT).into_any_element()
+            });
+
+        let chevron = Glyph::new(Icon::ChevronDown)
+            .size(14.)
+            .color(if open { text::MUTED } else { text::FAINT })
+            .with_animation(
+                ElementId::Name(SharedString::new_static("log-chevron")),
+                Animation::new(motion::NORMAL).with_easing(ease_in_out),
+                move |this, delta| {
+                    // Collapsed 0deg, open 180deg; the animation eases whatever
+                    // state the toggle just left behind.
+                    let turn = if open { 0.5 + 0.5 * delta } else { 0.5 - 0.5 * delta };
+                    this.transformed(Transformation::rotate(percentage(turn)))
+                },
+            );
+
+        let header = div()
+            .id("log-toggle")
+            .role(Role::Button)
+            .aria_label(self.lang.t("Bật/tắt log chi tiết", "Toggle detail log"))
+            .aria_expanded(open)
             .flex()
             .flex_row()
-            .gap(px(12.))
-            .py(px(1.))
-            .child(
-                div()
-                    .w(px(84.))
-                    .flex_none()
-                    .text_xs()
-                    .text_color(rgb(MUTED))
-                    .child(label.to_string()),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .text_xs()
-                    .text_color(rgb(TEXT))
-                    .truncate()
-                    .child(value.to_string()),
-            )
-    }
+            .items_center()
+            .gap(px(10.))
+            .flex_none()
+            .px(px(12.))
+            .h(px(34.))
+            .cursor_pointer()
+            .text_color(text::MUTED)
+            .hover(|style| style.bg(surface::CONTROL.opacity(0.5)))
+            .active(|style| style.bg(surface::CONTROL))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_click(toggle)
+            .child(Glyph::new(Icon::ScrollText).size(13.).color(text::FAINT))
+            .child(Label::micro("LOG").color(text::FAINT))
+            .when(count > 0, |row| {
+                row.child(
+                    div()
+                        .flex_none()
+                        .child(Label::micro(format!("{count}")).mono().color(text::FAINT)),
+                )
+            })
+            .child(summary)
+            .child(chevron);
 
-    fn log_view(&self) -> impl IntoElement {
-        let placeholder = self.lang.t("Log hiển thị ở đây.", "Log appears here.");
-        div()
+        let mut well = div()
             .id("log")
             .flex()
             .flex_col()
             .flex_1()
             .min_h(px(0.))
-            .p(px(10.))
             .rounded(px(10.))
-            .bg(rgb(LOG_BG))
+            .bg(surface::SUNKEN)
             .border_1()
-            .border_color(rgb(BORDER))
-            .overflow_y_scroll()
-            .child(if self.lines.is_empty() {
-                div().text_xs().text_color(rgb(MUTED)).child(placeholder)
-            } else {
-                div().flex().flex_col().gap(px(1.)).children(
-                    self.lines
-                        .iter()
-                        .map(|line| div().text_xs().text_color(rgb(TEXT)).child(line.clone())),
-                )
-            })
-    }
-}
+            .border_color(accent::HAIRLINE)
+            .overflow_hidden()
+            .child(header);
 
-impl Launcher {
+        if open {
+            let body = if count == 0 {
+                Label::caption(self.lang.t("Log hiển thị ở đây.", "Log appears here."))
+                    .color(text::FAINT)
+                    .into_any_element()
+            } else {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .children(self.lines.iter().map(|line| {
+                        div()
+                            .w(relative(1.))
+                            .text_size(type_scale::CAPTION.size)
+                            .font_weight(type_scale::CAPTION.weight)
+                            .line_height(type_scale::CAPTION.line_height())
+                            .text_color(text::PRIMARY)
+                            .child(Label::caption(line.clone()).mono().color(text::PRIMARY))
+                            .into_any_element()
+                    }))
+                    .into_any_element()
+            };
+            well = well.child(
+                enter(
+                    div()
+                        .id("log-body")
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h(px(0.))
+                        .p(px(12.))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.log_scroll)
+                        .child(body),
+                )
+                .into_any_element(),
+            );
+        }
+
+        // Collapsed: one row tall. Open: a third of the window, so actions and
+        // status keep their place.
+        well.when(!open, |well| well.flex_none().min_h(px(0.))).when(open, |well| {
+            well.flex_none().h(px(LOG_OPEN_HEIGHT))
+        })
+    }
+
+    // -----------------------------------------------------------------------
+    // Screens
+    // -----------------------------------------------------------------------
+
     /// First-run language choice shown instead of the main panel.
     fn chooser(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let card = div()
+        let vi = Button::new("lang-vi", "Tiếng Việt")
+            .selected(self.lang == Lang::Vi)
+            .tab_index(0)
+            .on_click(cx.listener(|this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx| {
+                this.choose_lang(Lang::Vi, cx);
+            }));
+        let en = Button::new("lang-en", "English")
+            .selected(self.lang == Lang::En)
+            .tab_index(0)
+            .on_click(cx.listener(|this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx| {
+                this.choose_lang(Lang::En, cx);
+            }));
+
+        div()
             .flex()
             .flex_col()
+            .size_full()
+            .bg(surface::BASE)
+            .justify_center()
             .items_center()
-            .gap(px(10.))
-            .p(px(24.))
-            .rounded(px(14.))
-            .bg(rgb(PANEL))
-            .border_1()
-            .border_color(rgb(BORDER))
-            .child(div().text_xl().font_weight(FontWeight::BOLD).child("Meguri"))
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(rgb(MUTED))
-                    .child(format!("Petit Planet · v{APP_VERSION}")),
-            )
-            .child(
-                div()
-                    .mt(px(8.))
-                    .text_sm()
-                    .text_color(rgb(TEXT))
-                    .child("Chọn ngôn ngữ  /  Choose your language"),
-            )
+            .px(px(SCREEN_PAD))
             .child(
                 div()
                     .flex()
-                    .flex_row()
-                    .gap(px(10.))
+                    .flex_col()
+                    .items_center()
+                    .gap(px(16.))
+                    .child(self.brand())
                     .child(
-                        div()
-                            .id("lang-vi")
-                            .px(px(22.))
-                            .py(px(10.))
-                            .rounded(px(8.))
-                            .bg(rgb(ACCENT))
-                            .text_color(rgb(BG))
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .id("vi-btn")
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx| {
-                                this.choose_lang(Lang::Vi, cx);
-                            }))
-                            .child("Tiếng Việt"),
+                        Label::body("Chọn ngôn ngữ  /  Choose your language")
+                            .color(text::MUTED),
                     )
                     .child(
                         div()
-                            .id("lang-en")
-                            .px(px(22.))
-                            .py(px(10.))
-                            .rounded(px(8.))
-                            .bg(rgb(ACCENT))
-                            .text_color(rgb(BG))
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .id("en-btn")
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx| {
-                                this.choose_lang(Lang::En, cx);
-                            }))
-                            .child("English"),
+                            .flex()
+                            .flex_row()
+                            .gap(px(10.))
+                            .mt(px(4.))
+                            .child(vi)
+                            .child(en),
+                    )
+                    .child(
+                        Label::caption(
+                            "Bạn có thể đổi lại sau bằng nút VI / EN ở góc trên phải.",
+                        )
+                        .color(text::FAINT),
                     ),
             )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(MUTED))
-                    .child("Bạn có thể đổi lại sau bằng nút VI / EN ở góc trên phải."),
-            );
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
-            .font_family(ui_fonts().join(", "))
-            .justify_center()
-            .items_center()
-            .child(card)
     }
 
-}
-
-impl Render for Launcher {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .relative()
-            .size_full()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
-            .font_family(ui_fonts().join(", "))
-            .when(self.choosing_language, |root| root.child(self.chooser(cx)))
-            .when(!self.choosing_language, |root| root.child(self.panel(cx)))
-    }
-}
-
-impl Launcher {
     fn panel(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let busy = self.busy;
         let can_pick = self.snapshot.can_pick && !busy;
         let can_inject = self.snapshot.can_inject && !busy;
-
-        let pick = self.button(
-            "pick",
-            self.lang.t("Chọn PetitPlanet.exe…", "Choose PetitPlanet.exe…"),
-            false,
-            can_pick,
-            cx,
-            |this, cx| this.pick_game(cx),
-        );
 
         let inject_label = if busy {
             self.lang.t("Đang inject…", "Injecting…")
         } else {
             self.lang.t("Inject vào game", "Inject into game")
         };
-        let inject = self.button(
-            "inject",
-            inject_label,
-            true,
-            can_inject,
-            cx,
-            |this, cx| this.inject(cx),
-        );
-        let log_button = self.button(
-            "log",
-            self.lang.t("Mở thư mục log", "Open log folder"),
-            false,
-            true,
-            cx,
-            |this, _| this.open_log_folder(),
-        );
+        let inject = Button::new("inject", inject_label)
+            .primary()
+            .icon(Icon::Play)
+            .disabled(!can_inject)
+            .loading(busy)
+            .tab_index(0)
+            .on_click(cx.listener(|this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx| {
+                this.inject(cx);
+            }));
 
-        let status_line = self.status.as_ref().map(|(ok, text)| {
-            div()
-                .text_xs()
-                .text_color(rgb(if *ok { OK } else { ERROR }))
-                .child(text.clone())
-        });
+        let pick = Button::new(
+            "pick",
+            self.lang.t("Chọn PetitPlanet.exe…", "Choose PetitPlanet.exe…"),
+        )
+        .icon(Icon::FolderSearch)
+        .disabled(!can_pick)
+        .tab_index(1)
+        .on_click(cx.listener(|this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx| {
+            this.pick_game(cx);
+        }));
+
+        let log_button = Button::new("log", self.lang.t("Mở thư mục log", "Open log folder"))
+            .ghost()
+            .icon(Icon::FolderOpen)
+            .tab_index(2)
+            .on_click(cx.listener(|this: &mut Self, _: &gpui::ClickEvent, _: &mut Window, _cx| {
+                this.open_log_folder();
+            }));
 
         div()
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
-            .font_family(ui_fonts().join(", " ))
-            .p(px(18.))
-            .gap(px(12.))
-            .child(self.header(cx))
-            .child(self.status_block())
+            .bg(surface::BASE)
+            .child(self.titlebar(cx))
             .child(
                 div()
                     .flex()
-                    .flex_row()
-                    .gap(px(8.))
-                    .child(inject)
-                    .when(self.snapshot.can_pick, |row| row.child(pick))
-                    .child(log_button),
+                    .flex_col()
+                    .flex_1()
+                    .min_h(px(0.))
+                    .p(px(SCREEN_PAD))
+                    .gap(px(SCREEN_GAP))
+                    .child(self.status_block())
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(8.))
+                            .flex_none()
+                            .child(inject)
+                            .when(self.snapshot.can_pick, |row| row.child(pick))
+                            .child(div().flex_1())
+                            .child(log_button),
+                    )
+                    .when_some(self.status_line(), |root, line| root.child(line))
+                    .child(self.log_view(cx)),
             )
-            .when_some(status_line, |root, line| root.child(line))
-            .child(self.log_view())
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|this, _: &gpui::MouseDownEvent, _: &mut Window, cx| {
@@ -575,6 +676,29 @@ impl Launcher {
                     cx.notify();
                 }),
             )
+    }
+}
+
+impl Render for Launcher {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        with_root_font(
+            div()
+                .id("root")
+                .track_focus(&self.focus)
+                .on_action(cx.listener(|this, _: &Tab, window, cx| {
+                    let _ = this;
+                    window.focus_next(cx);
+                }))
+                .on_action(cx.listener(|this, _: &TabPrev, window, cx| {
+                    let _ = this;
+                    window.focus_prev(cx);
+                }))
+                .relative()
+                .size_full()
+                .bg(surface::BASE)
+                .when(self.choosing_language, |root| root.child(self.chooser(cx)))
+                .when(!self.choosing_language, |root| root.child(self.panel(cx))),
+        )
     }
 }
 
