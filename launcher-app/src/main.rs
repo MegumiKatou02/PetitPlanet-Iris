@@ -1,3 +1,9 @@
+// Release builds are a GUI app: without this attribute Windows links the binary
+// as CONSOLE (PE subsystem 3), so double-clicking Meguri.exe leaves a console
+// window behind the launcher. `cfg_attr` keeps debug builds on the console so
+// `cargo run` and `println!` still work while developing.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod components;
 mod core;
 mod platform;

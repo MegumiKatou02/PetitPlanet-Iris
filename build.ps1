@@ -46,7 +46,11 @@ if(!$SkipApp){
         $appRes=Join-Path $appDir 'resources'
         New-Item -ItemType Directory -Path $appRes -Force | Out-Null
         Copy-Item (Join-Path $PSScriptRoot 'bin/GMStart.exe') (Join-Path $appRes 'GMStart.exe') -Force
-        Write-Host 'Building launcher app (cargo build --release)...'
+        # The UI shows this version; Cargo.toml's crate version is not bumped per release.
+        if($Version){
+            if($Edition -eq 'ttxm'){ $env:MEGURI_APP_VERSION="ttxm$Version" } else { $env:MEGURI_APP_VERSION=$Version }
+        }
+        Write-Host "Building launcher app (cargo build --release, v$($env:MEGURI_APP_VERSION))..."
         # cmd /c so cargo's stderr progress does not turn into a PowerShell NativeCommandError
         & cmd /c "cargo build --release --manifest-path `"$(Join-Path $appDir 'Cargo.toml')`" 2>&1"
         if($LASTEXITCODE -ne 0){ throw 'Launcher app build failed' }

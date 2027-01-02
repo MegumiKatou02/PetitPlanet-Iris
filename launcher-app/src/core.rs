@@ -3,7 +3,10 @@
 
 use std::path::PathBuf;
 
-pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Release version shown in the UI. `build.rs` sets it from `MEGURI_APP_VERSION`
+/// (passed by `build.ps1` / `package.ps1`: `1.4.0`, `ttxm1.4.0`, ...); building the
+/// crate by hand without the variable falls back to the crate's own version.
+pub const APP_VERSION: &str = env!("MEGURI_APP_VERSION");
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub const GAME_EXE: &str = "PetitPlanet.exe";
 

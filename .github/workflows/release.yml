@@ -105,7 +105,7 @@ jobs:
       - name: Build Meguri.app
         working-directory: launcher-app
         run: |
-          cargo build --release --target aarch64-apple-darwin
+          MEGURI_APP_VERSION="${{ steps.ver.outputs.version }}" cargo build --release --target aarch64-apple-darwin
           BIN="$PWD/target/aarch64-apple-darwin/release/meguri-launcher" ./build-mac.sh "${{ steps.ver.outputs.version }}"
 
       - name: Attest macOS build

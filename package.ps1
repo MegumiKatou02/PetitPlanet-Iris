@@ -46,9 +46,26 @@ if($SkipApp) {
     Write-Host 'Launcher app: skipped (-SkipApp)'
 } else {
     if($AppBuilt){
-        # build.ps1 already ran cargo with this same GMStart.exe; just verify the binary exists.
+        # build.ps1 already ran cargo; verify the binary, but a stale one (other edition or
+        # version) would show the wrong number in the UI, so re-run cargo when the embedded
+        # version differs. Simple-contains: separators around the string keep 1.4.0/11.4.0 apart.
         $appExe=Join-Path $appDir 'target/release/meguri-launcher.exe'
         if(!(Test-Path $appExe)){ throw "Missing $appExe - run .\build.ps1 (without -SkipApp) first" }
+        $appBytes=[System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($appExe))
+        $pattern='(^|[^0-9A-Za-z.])'+[regex]::Escape($Version)+'([^0-9]|$)'
+        if($appBytes -notmatch $pattern){
+            $cargo=Get-Command cargo -ErrorAction SilentlyContinue
+            if(!$cargo){ throw "Launcher app is not built for v$Version. Run .\build.ps1 -Version $numericVersion first, or pass -SkipApp." }
+            Write-Host "Launcher app does not carry v$Version; rebuilding it..."
+            $appRes=Join-Path $appDir 'resources'
+            New-Item -ItemType Directory -Path $appRes -Force | Out-Null
+            Copy-Item $launcher (Join-Path $appRes 'GMStart.exe') -Force
+            $env:MEGURI_APP_VERSION=$Version
+            $manifest=Join-Path $appDir 'Cargo.toml'
+            & cmd /c "cargo build --release --manifest-path `"$manifest`" 2>&1"
+            if($LASTEXITCODE -ne 0){ throw 'cargo build failed' }
+            if(!(Test-Path $appExe)){ throw "Missing $appExe" }
+        }
     } elseif($AppPath) {
         $appExe=$AppPath
         if(!(Test-Path $appExe)){ throw "Launcher app not found: $appExe" }
@@ -59,7 +76,9 @@ if($SkipApp) {
         New-Item -ItemType Directory -Path $appRes -Force | Out-Null
         # Build script embeds this file; the copy must be byte-identical to bin\GMStart.exe.
         Copy-Item $launcher (Join-Path $appRes 'GMStart.exe') -Force
-        Write-Host 'Building launcher app (cargo build --release)...'
+        # The UI shows this version; Cargo.toml's crate version is not bumped per release.
+        $env:MEGURI_APP_VERSION=$Version
+        Write-Host "Building launcher app (cargo build --release, v$Version)..."
         # Run through cmd so cargo's progress on stderr does not turn into a NativeCommandError.
         $manifest=Join-Path $appDir 'Cargo.toml'
         & cmd /c "cargo build --release --manifest-path `"$manifest`" 2>&1"
