@@ -2,6 +2,7 @@
 # Rust launcher app: build output and the GMStart.exe copied in by build.ps1
 /launcher-app/target/
 /launcher-app/dist/
+/launcher-app/*.md
 /launcher-app/resources/GMStart.exe
 /bin/
 /.tools/
