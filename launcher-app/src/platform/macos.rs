@@ -154,3 +154,8 @@ pub fn open_log_folder() {
     let _ = std::fs::create_dir_all(&dir);
     let _ = Command::new("open").arg(dir).spawn();
 }
+
+/// Opens a link in the user's default browser through Launch Services.
+pub fn open_url(url: &str) {
+    let _ = Command::new("open").arg(url).spawn();
+}

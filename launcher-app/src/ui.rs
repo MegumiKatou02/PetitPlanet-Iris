@@ -2,8 +2,8 @@
 //! `crate::platform`; this file renders `Snapshot`s and forwards clicks.
 //!
 //! Layout, top to bottom:
-//!   titlebar  app-drawn bar: mark + name + version line, rescan + VI/EN tail,
-//!             Windows caption buttons
+//!   titlebar  app-drawn bar: mark + name + version line, download + rescan +
+//!             VI/EN tail, Windows caption buttons
 //!   content   status panel, actions, outcome line, collapsible log
 //!
 //! The log is collapsed to a single summary row by default and only renders
@@ -37,6 +37,8 @@ const SCREEN_PAD: f32 = 20.;
 const SCREEN_GAP: f32 = 14.;
 /// Height of the detail well when the log is open.
 const LOG_OPEN_HEIGHT: f32 = 190.;
+/// Where the title bar's download button sends the user.
+const DOWNLOAD_URL: &str = "https://github.com/MegumiKatou02/PetitPlanet-Meguri/tags";
 
 pub struct Launcher {
     lang: Lang,
@@ -225,6 +227,20 @@ impl Launcher {
         ));
     }
 
+    /// The download button opens the release list in the default browser, so
+    /// the app never has to know what the newest tag is.
+    fn open_downloads(&mut self) {
+        platform::open_url(DOWNLOAD_URL);
+        self.push_line(
+            self.lang
+                .t(
+                    "Đã mở trang tải bản mới trong trình duyệt.",
+                    "Opened the download page in the browser.",
+                )
+                .to_string(),
+        );
+    }
+
     /// Manual rescan from the header button. The state is re-read immediately;
     /// the icon spins for a beat so the click has visible feedback.
     fn rescan(&mut self, cx: &mut Context<Self>) {
@@ -308,12 +324,31 @@ impl Launcher {
             this.rescan(cx);
         }));
 
+        let download = BarButton::new(
+            "download",
+            self.lang.t("Tải bản mới trên GitHub", "Download the latest release"),
+            Icon::Download,
+        )
+        .on_click(cx.listener(|this: &mut Self, _: &ClickEvent, _: &mut Window, cx| {
+            this.open_downloads();
+            cx.notify();
+        }));
+
         TitleBar::new(
             self.icon_path.clone(),
             "Meguri",
             format!("Petit Planet · v{APP_VERSION} · {}", self.snapshot.platform),
         )
-        .tail(div().flex().flex_row().items_center().gap(px(2.)).child(rescan).child(toggle))
+        .tail(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(2.))
+                .child(download)
+                .child(rescan)
+                .child(toggle),
+        )
     }
 
     fn status_block(&self) -> impl IntoElement {

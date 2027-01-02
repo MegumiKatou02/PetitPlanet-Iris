@@ -34,10 +34,10 @@ pub enum Icon {
     Cross,
     Warning,
     Refresh,
+    Download,
     ScrollText,
     ChevronDown,
     Minus,
-    Square,
     Close,
 }
 
@@ -53,10 +53,10 @@ impl Icon {
             Icon::Cross => include_bytes!("../assets/icons/circle-x.svg"),
             Icon::Warning => include_bytes!("../assets/icons/triangle-alert.svg"),
             Icon::Refresh => include_bytes!("../assets/icons/refresh-cw.svg"),
+            Icon::Download => include_bytes!("../assets/icons/download.svg"),
             Icon::ScrollText => include_bytes!("../assets/icons/scroll-text.svg"),
             Icon::ChevronDown => include_bytes!("../assets/icons/chevron-down.svg"),
             Icon::Minus => include_bytes!("../assets/icons/minus.svg"),
-            Icon::Square => include_bytes!("../assets/icons/square.svg"),
             Icon::Close => include_bytes!("../assets/icons/x.svg"),
         }
     }
@@ -683,9 +683,12 @@ const BAR_GLYPH: f32 = 15.;
 
 /// A Windows caption button. The platform does the work: the hitbox is
 /// registered as a `WindowControlArea`, GPUI answers `WM_NCHITTEST` with
-/// `HTMINBUTTON` / `HTMAXBUTTON` / `HTCLOSE`, and Windows runs the action
-/// when the caption press is released. No click handler is attached, because
-/// a caption press never reaches the client mouse handlers.
+/// `HTMINBUTTON` / `HTCLOSE`, and Windows runs the action when the caption
+/// press is released. No click handler is attached, because a caption press
+/// never reaches the client mouse handlers.
+///
+/// There is no maximize button: the window is not user-resizable (its height
+/// follows the content), so maximizing would leave a dead caption control.
 #[derive(IntoElement)]
 pub struct CaptionButton {
     caption: Caption,
@@ -694,7 +697,6 @@ pub struct CaptionButton {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Caption {
     Minimize,
-    Maximize,
     Close,
 }
 
@@ -702,7 +704,6 @@ impl Caption {
     fn icon(self) -> Icon {
         match self {
             Caption::Minimize => Icon::Minus,
-            Caption::Maximize => Icon::Square,
             Caption::Close => Icon::Close,
         }
     }
@@ -710,7 +711,6 @@ impl Caption {
     fn area(self) -> WindowControlArea {
         match self {
             Caption::Minimize => WindowControlArea::Min,
-            Caption::Maximize => WindowControlArea::Max,
             Caption::Close => WindowControlArea::Close,
         }
     }
@@ -718,7 +718,6 @@ impl Caption {
     fn id(self) -> &'static str {
         match self {
             Caption::Minimize => "caption-min",
-            Caption::Maximize => "caption-max",
             Caption::Close => "caption-close",
         }
     }
@@ -726,7 +725,6 @@ impl Caption {
     fn label(self) -> &'static str {
         match self {
             Caption::Minimize => "Minimize",
-            Caption::Maximize => "Maximize",
             Caption::Close => "Close",
         }
     }
@@ -917,7 +915,6 @@ impl RenderOnce for TitleBar {
             .h_full()
             .when(self.has_captions, |row| {
                 row.child(CaptionButton::new(Caption::Minimize))
-                    .child(CaptionButton::new(Caption::Maximize))
                     .child(CaptionButton::new(Caption::Close))
             });
 

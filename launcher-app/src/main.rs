@@ -46,7 +46,11 @@ fn main() {
                     )),
                 }),
                 app_owns_titlebar_drag: true,
-                is_resizable: true,
+                // The height follows the content (`fit_to_content`), so the
+                // user never resizes the window themselves: no thick frame on
+                // Windows, no resize handle on macOS. Programmatic resizes from
+                // `Window::resize` still work.
+                is_resizable: false,
                 window_min_size: Some(size(
                     window_tokens::MIN_WIDTH,
                     window_tokens::MIN_HEIGHT,

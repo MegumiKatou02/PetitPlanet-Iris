@@ -34,3 +34,5 @@ pub fn open_log_folder() {
     let dir = util::app_dir();
     let _ = std::fs::create_dir_all(&dir);
 }
+
+pub fn open_url(_url: &str) {}

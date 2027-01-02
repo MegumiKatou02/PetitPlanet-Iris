@@ -12,7 +12,9 @@ use windows_sys::Win32::System::Threading::{
     GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW, WaitForSingleObject,
 };
-use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
+use windows_sys::Win32::UI::Shell::{
+    SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW, ShellExecuteW,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 /// GMStart.exe is copied here by build.ps1 / package.ps1 and embedded so the
@@ -300,4 +302,22 @@ pub fn open_log_folder() {
     let dir = util::app_dir();
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::process::Command::new("explorer").arg(dir).spawn();
+}
+
+/// Opens a link in the user's default browser. `ShellExecuteW` is the shell's
+/// own "open" verb, so it honours whatever browser is registered instead of
+/// spawning an exe (and it takes UTF-16, so no console encoding games).
+pub fn open_url(url: &str) {
+    let url = to_wide(url);
+    let operation = to_wide("open");
+    unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            operation.as_ptr(),
+            url.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        );
+    }
 }
